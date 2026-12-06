@@ -8,6 +8,8 @@ from typing import Optional, List, Dict, Any, Union, Iterator, AsyncIterator
 from .._http import HttpClient, AsyncHttpClient
 from ..models import *
 from ..exceptions import raise_for_status
+from ..exceptions import ApiError
+import warnings
 
 
 class ExecutionsResource:
@@ -85,7 +87,11 @@ class ExecutionsResource:
 
     def update_by_id(self, execution_id: str, body: "UpdateBatchExecutionRequest") -> "BatchExecutionResponse":
         """
+        .. deprecated:: update_by_id() is deprecated. Batch executions are updated by the platform only; this endpoint is no longer part of the API.
+
         Update Batch Execution By Id
+        
+        Batch executions are updated by the platform only; this endpoint is no longer part of the API.
         
         Args:
             execution_id: The execution_id parameter
@@ -97,10 +103,40 @@ class ExecutionsResource:
         Raises:
             ApiError: If the request fails
         """
-        path = "/batch-executions/id/{execution_id}"
+        warnings.warn("update_by_id() is deprecated. Batch executions are updated by the platform only; this endpoint is no longer part of the API.", DeprecationWarning, stacklevel=2)
+        raise ApiError("update_by_id() was removed from the API: Batch executions are updated by the platform only; this endpoint is no longer part of the API.")
+
+    def list_items(self, execution_id: str, after: Optional[Union[str, None]] = None, limit: Optional[int] = None) -> "BatchExecutionItemsPage":
+        """
+        List Batch Execution Items
+        
+        One page of a batch execution's items, running or finished, ordered by data_element_id.
+        
+        Each item carries its live state and, once an attempt has settled, `result`: its full result (outputs,
+        error, warnings, issues, attempts, timestamps). This is where a batch's per-item results are read;
+        `GET /batch-executions/id/{execution_id}` no longer returns them for batches run since DEL-1890
+        (`items_paged: true`). Follow `next_after` until it is null.
+        
+        Args:
+            execution_id: The execution_id parameter
+            after: Return items after this data_element_id (the previous page's next_after)
+            limit: Items per page
+        
+        Returns:
+            Successful Response
+        
+        Raises:
+            ApiError: If the request fails
+        """
+        path = "/batch-executions/id/{execution_id}/items"
         path = path.replace("{execution_id}", str(execution_id))
-        response = self._http.request("PUT", path, json=body.model_dump(by_alias=True, exclude_unset=True) if body else None)
-        return BatchExecutionResponse.model_validate(response)
+        params: Dict[str, Any] = {}
+        if after is not None:
+            params["after"] = after
+        if limit is not None:
+            params["limit"] = limit
+        response = self._http.request("GET", path, params=params)
+        return BatchExecutionItemsPage.model_validate(response)
 
     def get_realtime_progress(self, execution_id: str) -> str:
         """
@@ -232,7 +268,11 @@ class AsyncExecutionsResource:
 
     async def update_by_id(self, execution_id: str, body: "UpdateBatchExecutionRequest") -> "BatchExecutionResponse":
         """
+        .. deprecated:: update_by_id() is deprecated. Batch executions are updated by the platform only; this endpoint is no longer part of the API.
+
         Update Batch Execution By Id
+        
+        Batch executions are updated by the platform only; this endpoint is no longer part of the API.
         
         Args:
             execution_id: The execution_id parameter
@@ -244,10 +284,40 @@ class AsyncExecutionsResource:
         Raises:
             ApiError: If the request fails
         """
-        path = "/batch-executions/id/{execution_id}"
+        warnings.warn("update_by_id() is deprecated. Batch executions are updated by the platform only; this endpoint is no longer part of the API.", DeprecationWarning, stacklevel=2)
+        raise ApiError("update_by_id() was removed from the API: Batch executions are updated by the platform only; this endpoint is no longer part of the API.")
+
+    async def list_items(self, execution_id: str, after: Optional[Union[str, None]] = None, limit: Optional[int] = None) -> "BatchExecutionItemsPage":
+        """
+        List Batch Execution Items
+        
+        One page of a batch execution's items, running or finished, ordered by data_element_id.
+        
+        Each item carries its live state and, once an attempt has settled, `result`: its full result (outputs,
+        error, warnings, issues, attempts, timestamps). This is where a batch's per-item results are read;
+        `GET /batch-executions/id/{execution_id}` no longer returns them for batches run since DEL-1890
+        (`items_paged: true`). Follow `next_after` until it is null.
+        
+        Args:
+            execution_id: The execution_id parameter
+            after: Return items after this data_element_id (the previous page's next_after)
+            limit: Items per page
+        
+        Returns:
+            Successful Response
+        
+        Raises:
+            ApiError: If the request fails
+        """
+        path = "/batch-executions/id/{execution_id}/items"
         path = path.replace("{execution_id}", str(execution_id))
-        response = await self._http.request("PUT", path, json=body.model_dump(by_alias=True, exclude_unset=True) if body else None)
-        return BatchExecutionResponse.model_validate(response)
+        params: Dict[str, Any] = {}
+        if after is not None:
+            params["after"] = after
+        if limit is not None:
+            params["limit"] = limit
+        response = await self._http.request("GET", path, params=params)
+        return BatchExecutionItemsPage.model_validate(response)
 
     async def get_realtime_progress(self, execution_id: str) -> str:
         """

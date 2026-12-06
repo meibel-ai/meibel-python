@@ -9,7 +9,10 @@ from .._http import HttpClient, AsyncHttpClient
 from ..models import *
 from ..exceptions import raise_for_status
 from .._pagination import PaginatedIterator, AsyncPaginatedIterator
+import warnings
+from .deployments import DeploymentsResource, AsyncDeploymentsResource
 from .agents_sessions import AgentsSessionsResource, AsyncAgentsSessionsResource
+from .versions import VersionsResource, AsyncVersionsResource
 
 
 class AgentsResource:
@@ -17,9 +20,11 @@ class AgentsResource:
 
     def __init__(self, http: HttpClient):
         self._http = http
+        self.deployments = DeploymentsResource(http)
         self.sessions = AgentsSessionsResource(http)
+        self.versions = VersionsResource(http)
 
-    def list(self, offset: Optional[int] = None, limit: Optional[int] = None, sort_by: Optional[str] = None, sort_order: Optional[str] = None, published_only: Optional[bool] = None, datasource_id: Optional[Union[str, None]] = None, artifact_schema_id: Optional[Union[str, None]] = None) -> PaginatedIterator["AgentSummary"]:
+    def list(self, offset: Optional[int] = None, limit: Optional[int] = None, sort_by: Optional[str] = None, sort_order: Optional[str] = None, published_only: Optional[bool] = None, datasource_id: Optional[Union[str, None]] = None, artifact_schema_id: Optional[Union[str, None]] = None, tag: Optional[Union[str, None]] = None) -> PaginatedIterator["AgentSummary"]:
         """
         List Agents
         
@@ -31,6 +36,7 @@ class AgentsResource:
             published_only: If true, return only published agents (latest published version per name)
             datasource_id: Return only agents whose latest version uses this datasource ID
             artifact_schema_id: Return only agents whose latest version produces this artifact (catalog URN)
+            tag: Return only agents whose latest version carries this tag (e.g. 'batch-agent', 'batch-definition:<id>')
         
         Returns:
             Successful Response
@@ -54,6 +60,8 @@ class AgentsResource:
             params["datasource_id"] = datasource_id
         if artifact_schema_id is not None:
             params["artifact_schema_id"] = artifact_schema_id
+        if tag is not None:
+            params["tag"] = tag
         return PaginatedIterator(
             self._http,
             "GET",
@@ -102,7 +110,13 @@ class AgentsResource:
 
     def update(self, agent_id: str, body: "UpdateAgentDefinitionRequest") -> "UpdateAgentDefinitionResponse":
         """
+        .. deprecated:: update() is deprecated. Use save_by_id() instead.
+
         Update Agent
+        
+        **Deprecated.** Use `PUT /agents/id/{agent_id}` instead. See the migration guide: https://docs.meibel.ai/api-reference/guides/migrate-agents-permanent-id
+        
+        Save a new version from this version (by version id).
         
         Args:
             agent_id: The agent_id parameter
@@ -114,6 +128,7 @@ class AgentsResource:
         Raises:
             ApiError: If the request fails
         """
+        warnings.warn("update() is deprecated. Use save_by_id() instead.", DeprecationWarning, stacklevel=2)
         path = "/agents/{agent_id}"
         path = path.replace("{agent_id}", str(agent_id))
         response = self._http.request("PUT", path, json=body.model_dump(by_alias=True, exclude_unset=True) if body else None)
@@ -121,7 +136,13 @@ class AgentsResource:
 
     def delete(self, agent_id: str) -> None:
         """
+        .. deprecated:: delete() is deprecated. Use delete_by_id() instead.
+
         Delete Agent
+        
+        **Deprecated.** Use `DELETE /agents/id/{agent_id}` instead. See the migration guide: https://docs.meibel.ai/api-reference/guides/migrate-agents-permanent-id
+        
+        Delete one version (by version id).
         
         Args:
             agent_id: The agent_id parameter
@@ -132,6 +153,7 @@ class AgentsResource:
         Raises:
             ApiError: If the request fails
         """
+        warnings.warn("delete() is deprecated. Use delete_by_id() instead.", DeprecationWarning, stacklevel=2)
         path = "/agents/{agent_id}"
         path = path.replace("{agent_id}", str(agent_id))
         response = self._http.request("DELETE", path)
@@ -139,7 +161,13 @@ class AgentsResource:
 
     def publish(self, agent_id: str, body: "PublishAgentDefinitionRequest", override_draft: Optional[bool] = None) -> "PublishAgentDefinitionResponse":
         """
+        .. deprecated:: publish() is deprecated. Use set_agent_system() instead.
+
         Publish Agent
+        
+        **Deprecated.** Use `PUT /agents/id/{agent_id}/system-deployment` instead. See the migration guide: https://docs.meibel.ai/api-reference/guides/migrate-agents-permanent-id
+        
+        Publish a version (by version id).
         
         Args:
             agent_id: The agent_id parameter
@@ -152,6 +180,7 @@ class AgentsResource:
         Raises:
             ApiError: If the request fails
         """
+        warnings.warn("publish() is deprecated. Use set_agent_system() instead.", DeprecationWarning, stacklevel=2)
         path = "/agents/{agent_id}/publish"
         path = path.replace("{agent_id}", str(agent_id))
         params: Dict[str, Any] = {}
@@ -162,7 +191,13 @@ class AgentsResource:
 
     def list_versions(self, agent_id: str, published: Optional[Union[bool, None]] = None, offset: Optional[int] = None, limit: Optional[Union[int, None]] = None) -> PaginatedIterator["AgentVersionSummary"]:
         """
+        .. deprecated:: list_versions() is deprecated. Use list_agent_by_id() instead.
+
         List Agent Versions
+        
+        **Deprecated.** Use `GET /agents/id/{agent_id}/versions` instead. See the migration guide: https://docs.meibel.ai/api-reference/guides/migrate-agents-permanent-id
+        
+        The versions of the agent this version belongs to.
         
         Args:
             agent_id: The agent_id parameter
@@ -176,6 +211,7 @@ class AgentsResource:
         Raises:
             ApiError: If the request fails
         """
+        warnings.warn("list_versions() is deprecated. Use list_agent_by_id() instead.", DeprecationWarning, stacklevel=2)
         path = "/agents/{agent_id}/versions"
         path = path.replace("{agent_id}", str(agent_id))
         params: Dict[str, Any] = {}
@@ -196,15 +232,80 @@ class AgentsResource:
             model_class=AgentVersionSummary,
         )
 
+    def get_by_id(self, agent_id: str) -> "AgentByIdResponse":
+        """
+        Get Agent By Id
+        
+        Read an agent by its permanent id, with its current version and its system deployment.
+        
+        Args:
+            agent_id: The agent's permanent id.
+        
+        Returns:
+            Successful Response
+        
+        Raises:
+            ApiError: If the request fails
+        """
+        path = "/agents/id/{agent_id}"
+        path = path.replace("{agent_id}", str(agent_id))
+        response = self._http.request("GET", path)
+        return AgentByIdResponse.model_validate(response)
+
+    def save_by_id(self, agent_id: str, body: "UpdateAgentDefinitionRequest") -> "AgentVersion":
+        """
+        Save Agent By Id
+        
+        Save a new version of the agent from its current version. The new version becomes current and
+        Latest; no deployment moves. To build on an older version, restore it first.
+        
+        Args:
+            agent_id: The agent's permanent id.
+            body: Request body
+        
+        Returns:
+            Successful Response
+        
+        Raises:
+            ApiError: If the request fails
+        """
+        path = "/agents/id/{agent_id}"
+        path = path.replace("{agent_id}", str(agent_id))
+        response = self._http.request("PUT", path, json=body.model_dump(by_alias=True, exclude_unset=True) if body else None)
+        return AgentVersion.model_validate(response)
+
+    def delete_by_id(self, agent_id: str) -> None:
+        """
+        Delete Agent By Id
+        
+        Delete the agent with all its versions, deployments and shares. Refused (409) while any
+        deployment other than the system deployment is enabled: disable those first.
+        
+        Args:
+            agent_id: The agent's permanent id.
+        
+        Returns:
+            None
+        
+        Raises:
+            ApiError: If the request fails
+        """
+        path = "/agents/id/{agent_id}"
+        path = path.replace("{agent_id}", str(agent_id))
+        response = self._http.request("DELETE", path)
+        return response
+
 
 class AsyncAgentsResource:
     """Create, manage, and publish AI agents (async)"""
 
     def __init__(self, http: AsyncHttpClient):
         self._http = http
+        self.deployments = AsyncDeploymentsResource(http)
         self.sessions = AsyncAgentsSessionsResource(http)
+        self.versions = AsyncVersionsResource(http)
 
-    async def list(self, offset: Optional[int] = None, limit: Optional[int] = None, sort_by: Optional[str] = None, sort_order: Optional[str] = None, published_only: Optional[bool] = None, datasource_id: Optional[Union[str, None]] = None, artifact_schema_id: Optional[Union[str, None]] = None) -> AsyncPaginatedIterator["AgentSummary"]:
+    async def list(self, offset: Optional[int] = None, limit: Optional[int] = None, sort_by: Optional[str] = None, sort_order: Optional[str] = None, published_only: Optional[bool] = None, datasource_id: Optional[Union[str, None]] = None, artifact_schema_id: Optional[Union[str, None]] = None, tag: Optional[Union[str, None]] = None) -> AsyncPaginatedIterator["AgentSummary"]:
         """
         List Agents
         
@@ -216,6 +317,7 @@ class AsyncAgentsResource:
             published_only: If true, return only published agents (latest published version per name)
             datasource_id: Return only agents whose latest version uses this datasource ID
             artifact_schema_id: Return only agents whose latest version produces this artifact (catalog URN)
+            tag: Return only agents whose latest version carries this tag (e.g. 'batch-agent', 'batch-definition:<id>')
         
         Returns:
             Successful Response
@@ -239,6 +341,8 @@ class AsyncAgentsResource:
             params["datasource_id"] = datasource_id
         if artifact_schema_id is not None:
             params["artifact_schema_id"] = artifact_schema_id
+        if tag is not None:
+            params["tag"] = tag
         return AsyncPaginatedIterator(
             self._http,
             "GET",
@@ -287,7 +391,13 @@ class AsyncAgentsResource:
 
     async def update(self, agent_id: str, body: "UpdateAgentDefinitionRequest") -> "UpdateAgentDefinitionResponse":
         """
+        .. deprecated:: update() is deprecated. Use save_by_id() instead.
+
         Update Agent
+        
+        **Deprecated.** Use `PUT /agents/id/{agent_id}` instead. See the migration guide: https://docs.meibel.ai/api-reference/guides/migrate-agents-permanent-id
+        
+        Save a new version from this version (by version id).
         
         Args:
             agent_id: The agent_id parameter
@@ -299,6 +409,7 @@ class AsyncAgentsResource:
         Raises:
             ApiError: If the request fails
         """
+        warnings.warn("update() is deprecated. Use save_by_id() instead.", DeprecationWarning, stacklevel=2)
         path = "/agents/{agent_id}"
         path = path.replace("{agent_id}", str(agent_id))
         response = await self._http.request("PUT", path, json=body.model_dump(by_alias=True, exclude_unset=True) if body else None)
@@ -306,7 +417,13 @@ class AsyncAgentsResource:
 
     async def delete(self, agent_id: str) -> None:
         """
+        .. deprecated:: delete() is deprecated. Use delete_by_id() instead.
+
         Delete Agent
+        
+        **Deprecated.** Use `DELETE /agents/id/{agent_id}` instead. See the migration guide: https://docs.meibel.ai/api-reference/guides/migrate-agents-permanent-id
+        
+        Delete one version (by version id).
         
         Args:
             agent_id: The agent_id parameter
@@ -317,6 +434,7 @@ class AsyncAgentsResource:
         Raises:
             ApiError: If the request fails
         """
+        warnings.warn("delete() is deprecated. Use delete_by_id() instead.", DeprecationWarning, stacklevel=2)
         path = "/agents/{agent_id}"
         path = path.replace("{agent_id}", str(agent_id))
         response = await self._http.request("DELETE", path)
@@ -324,7 +442,13 @@ class AsyncAgentsResource:
 
     async def publish(self, agent_id: str, body: "PublishAgentDefinitionRequest", override_draft: Optional[bool] = None) -> "PublishAgentDefinitionResponse":
         """
+        .. deprecated:: publish() is deprecated. Use set_agent_system() instead.
+
         Publish Agent
+        
+        **Deprecated.** Use `PUT /agents/id/{agent_id}/system-deployment` instead. See the migration guide: https://docs.meibel.ai/api-reference/guides/migrate-agents-permanent-id
+        
+        Publish a version (by version id).
         
         Args:
             agent_id: The agent_id parameter
@@ -337,6 +461,7 @@ class AsyncAgentsResource:
         Raises:
             ApiError: If the request fails
         """
+        warnings.warn("publish() is deprecated. Use set_agent_system() instead.", DeprecationWarning, stacklevel=2)
         path = "/agents/{agent_id}/publish"
         path = path.replace("{agent_id}", str(agent_id))
         params: Dict[str, Any] = {}
@@ -347,7 +472,13 @@ class AsyncAgentsResource:
 
     async def list_versions(self, agent_id: str, published: Optional[Union[bool, None]] = None, offset: Optional[int] = None, limit: Optional[Union[int, None]] = None) -> AsyncPaginatedIterator["AgentVersionSummary"]:
         """
+        .. deprecated:: list_versions() is deprecated. Use list_agent_by_id() instead.
+
         List Agent Versions
+        
+        **Deprecated.** Use `GET /agents/id/{agent_id}/versions` instead. See the migration guide: https://docs.meibel.ai/api-reference/guides/migrate-agents-permanent-id
+        
+        The versions of the agent this version belongs to.
         
         Args:
             agent_id: The agent_id parameter
@@ -361,6 +492,7 @@ class AsyncAgentsResource:
         Raises:
             ApiError: If the request fails
         """
+        warnings.warn("list_versions() is deprecated. Use list_agent_by_id() instead.", DeprecationWarning, stacklevel=2)
         path = "/agents/{agent_id}/versions"
         path = path.replace("{agent_id}", str(agent_id))
         params: Dict[str, Any] = {}
@@ -380,3 +512,66 @@ class AsyncAgentsResource:
             params=params,
             model_class=AgentVersionSummary,
         )
+
+    async def get_by_id(self, agent_id: str) -> "AgentByIdResponse":
+        """
+        Get Agent By Id
+        
+        Read an agent by its permanent id, with its current version and its system deployment.
+        
+        Args:
+            agent_id: The agent's permanent id.
+        
+        Returns:
+            Successful Response
+        
+        Raises:
+            ApiError: If the request fails
+        """
+        path = "/agents/id/{agent_id}"
+        path = path.replace("{agent_id}", str(agent_id))
+        response = await self._http.request("GET", path)
+        return AgentByIdResponse.model_validate(response)
+
+    async def save_by_id(self, agent_id: str, body: "UpdateAgentDefinitionRequest") -> "AgentVersion":
+        """
+        Save Agent By Id
+        
+        Save a new version of the agent from its current version. The new version becomes current and
+        Latest; no deployment moves. To build on an older version, restore it first.
+        
+        Args:
+            agent_id: The agent's permanent id.
+            body: Request body
+        
+        Returns:
+            Successful Response
+        
+        Raises:
+            ApiError: If the request fails
+        """
+        path = "/agents/id/{agent_id}"
+        path = path.replace("{agent_id}", str(agent_id))
+        response = await self._http.request("PUT", path, json=body.model_dump(by_alias=True, exclude_unset=True) if body else None)
+        return AgentVersion.model_validate(response)
+
+    async def delete_by_id(self, agent_id: str) -> None:
+        """
+        Delete Agent By Id
+        
+        Delete the agent with all its versions, deployments and shares. Refused (409) while any
+        deployment other than the system deployment is enabled: disable those first.
+        
+        Args:
+            agent_id: The agent's permanent id.
+        
+        Returns:
+            None
+        
+        Raises:
+            ApiError: If the request fails
+        """
+        path = "/agents/id/{agent_id}"
+        path = path.replace("{agent_id}", str(agent_id))
+        response = await self._http.request("DELETE", path)
+        return response

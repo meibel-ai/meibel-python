@@ -158,12 +158,13 @@ class BatchesResource:
         response = self._http.request("GET", path, params=params)
         return GetBatchDefinitionsResponse.model_validate(response)
 
-    def execute(self, definition_id: str) -> "ExecuteBatchDefinitionResponse":
+    def execute(self, definition_id: str, body: Optional[Union["ExecuteBatchDefinitionRequest", None]] = None) -> "ExecuteBatchDefinitionResponse":
         """
         Execute Batch Definition
         
         Args:
             definition_id: The definition_id parameter
+            body: Request body
         
         Returns:
             Successful Response
@@ -173,7 +174,7 @@ class BatchesResource:
         """
         path = "/batch-definitions/id/{definition_id}/execute"
         path = path.replace("{definition_id}", str(definition_id))
-        response = self._http.request("POST", path)
+        response = self._http.request("POST", path, json=body.model_dump(by_alias=True, exclude_unset=True) if body else None)
         return ExecuteBatchDefinitionResponse.model_validate(response)
 
 
@@ -324,12 +325,13 @@ class AsyncBatchesResource:
         response = await self._http.request("GET", path, params=params)
         return GetBatchDefinitionsResponse.model_validate(response)
 
-    async def execute(self, definition_id: str) -> "ExecuteBatchDefinitionResponse":
+    async def execute(self, definition_id: str, body: Optional[Union["ExecuteBatchDefinitionRequest", None]] = None) -> "ExecuteBatchDefinitionResponse":
         """
         Execute Batch Definition
         
         Args:
             definition_id: The definition_id parameter
+            body: Request body
         
         Returns:
             Successful Response
@@ -339,5 +341,5 @@ class AsyncBatchesResource:
         """
         path = "/batch-definitions/id/{definition_id}/execute"
         path = path.replace("{definition_id}", str(definition_id))
-        response = await self._http.request("POST", path)
+        response = await self._http.request("POST", path, json=body.model_dump(by_alias=True, exclude_unset=True) if body else None)
         return ExecuteBatchDefinitionResponse.model_validate(response)

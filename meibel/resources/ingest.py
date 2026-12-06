@@ -16,12 +16,13 @@ class IngestResource:
     def __init__(self, http: HttpClient):
         self._http = http
 
-    def trigger(self, datasource_id: str) -> "TriggerIngestResponse":
+    def trigger(self, datasource_id: str, parse_priority: Optional[Union["ParsePriority", None]] = None) -> "TriggerIngestResponse":
         """
         Trigger Ingest
         
         Args:
             datasource_id: The datasource_id parameter
+            parse_priority: Parse priority for this ingest only, overriding the datasource's own. Omit to use the datasource's priority
         
         Returns:
             Successful Response
@@ -31,7 +32,10 @@ class IngestResource:
         """
         path = "/datasources/{datasource_id}/trigger-ingest"
         path = path.replace("{datasource_id}", str(datasource_id))
-        response = self._http.request("POST", path)
+        params: Dict[str, Any] = {}
+        if parse_priority is not None:
+            params["parse_priority"] = parse_priority
+        response = self._http.request("POST", path, params=params)
         return TriggerIngestResponse.model_validate(response)
 
     def get_status(self, datasource_id: str) -> "IngestStatusResponse":
@@ -52,6 +56,51 @@ class IngestResource:
         response = self._http.request("GET", path)
         return IngestStatusResponse.model_validate(response)
 
+    def list_runs(self, datasource_id: str, cursor: Optional[Union[str, None]] = None, limit: Optional[int] = None) -> "IngestRunListResponse":
+        """
+        List Ingest Runs
+        
+        Args:
+            datasource_id: The datasource_id parameter
+            cursor: Cursor for pagination
+            limit: Maximum runs to return
+        
+        Returns:
+            Successful Response
+        
+        Raises:
+            ApiError: If the request fails
+        """
+        path = "/datasources/{datasource_id}/ingest-runs"
+        path = path.replace("{datasource_id}", str(datasource_id))
+        params: Dict[str, Any] = {}
+        if cursor is not None:
+            params["cursor"] = cursor
+        if limit is not None:
+            params["limit"] = limit
+        response = self._http.request("GET", path, params=params)
+        return IngestRunListResponse.model_validate(response)
+
+    def list_run_files(self, run_id: str, datasource_id: str) -> "IngestRunFilesResponse":
+        """
+        List Ingest Run Files
+        
+        Args:
+            run_id: The run_id parameter
+            datasource_id: The datasource_id parameter
+        
+        Returns:
+            Successful Response
+        
+        Raises:
+            ApiError: If the request fails
+        """
+        path = "/datasources/{datasource_id}/ingest-runs/{run_id}/files"
+        path = path.replace("{run_id}", str(run_id))
+        path = path.replace("{datasource_id}", str(datasource_id))
+        response = self._http.request("GET", path)
+        return IngestRunFilesResponse.model_validate(response)
+
 
 class AsyncIngestResource:
     """Trigger and monitor datasource ingestion (async)"""
@@ -59,12 +108,13 @@ class AsyncIngestResource:
     def __init__(self, http: AsyncHttpClient):
         self._http = http
 
-    async def trigger(self, datasource_id: str) -> "TriggerIngestResponse":
+    async def trigger(self, datasource_id: str, parse_priority: Optional[Union["ParsePriority", None]] = None) -> "TriggerIngestResponse":
         """
         Trigger Ingest
         
         Args:
             datasource_id: The datasource_id parameter
+            parse_priority: Parse priority for this ingest only, overriding the datasource's own. Omit to use the datasource's priority
         
         Returns:
             Successful Response
@@ -74,7 +124,10 @@ class AsyncIngestResource:
         """
         path = "/datasources/{datasource_id}/trigger-ingest"
         path = path.replace("{datasource_id}", str(datasource_id))
-        response = await self._http.request("POST", path)
+        params: Dict[str, Any] = {}
+        if parse_priority is not None:
+            params["parse_priority"] = parse_priority
+        response = await self._http.request("POST", path, params=params)
         return TriggerIngestResponse.model_validate(response)
 
     async def get_status(self, datasource_id: str) -> "IngestStatusResponse":
@@ -94,3 +147,48 @@ class AsyncIngestResource:
         path = path.replace("{datasource_id}", str(datasource_id))
         response = await self._http.request("GET", path)
         return IngestStatusResponse.model_validate(response)
+
+    async def list_runs(self, datasource_id: str, cursor: Optional[Union[str, None]] = None, limit: Optional[int] = None) -> "IngestRunListResponse":
+        """
+        List Ingest Runs
+        
+        Args:
+            datasource_id: The datasource_id parameter
+            cursor: Cursor for pagination
+            limit: Maximum runs to return
+        
+        Returns:
+            Successful Response
+        
+        Raises:
+            ApiError: If the request fails
+        """
+        path = "/datasources/{datasource_id}/ingest-runs"
+        path = path.replace("{datasource_id}", str(datasource_id))
+        params: Dict[str, Any] = {}
+        if cursor is not None:
+            params["cursor"] = cursor
+        if limit is not None:
+            params["limit"] = limit
+        response = await self._http.request("GET", path, params=params)
+        return IngestRunListResponse.model_validate(response)
+
+    async def list_run_files(self, run_id: str, datasource_id: str) -> "IngestRunFilesResponse":
+        """
+        List Ingest Run Files
+        
+        Args:
+            run_id: The run_id parameter
+            datasource_id: The datasource_id parameter
+        
+        Returns:
+            Successful Response
+        
+        Raises:
+            ApiError: If the request fails
+        """
+        path = "/datasources/{datasource_id}/ingest-runs/{run_id}/files"
+        path = path.replace("{run_id}", str(run_id))
+        path = path.replace("{datasource_id}", str(datasource_id))
+        response = await self._http.request("GET", path)
+        return IngestRunFilesResponse.model_validate(response)

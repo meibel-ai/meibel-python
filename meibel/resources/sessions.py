@@ -52,6 +52,45 @@ class SessionsResource:
         response = self._http.request("GET", path)
         return SessionMessagesResponse.model_validate(response)
 
+    def get_outputs(self, session_id: str, limit: Optional[Union[int, None]] = None, cursor: Optional[Union[str, None]] = None, signal_id: Optional[Union[str, None]] = None, turn: Optional[Union[int, None]] = None) -> "SessionOutputsResponse":
+        """
+        Read a session's cited answers: each turn's answer, its citations and its confidence scores
+        
+        The session's turns, oldest first. Each turn has its question, its status, its outputs (today the
+        answer, with numbered citations to the documents and tables it used) and `scores`: the turn's
+        confidence-scoring jobs, which cover every model step of the turn (`covers: "turn"`). Scores arrive a
+        few seconds to minutes after the answer; poll until `scores.state` is no longer `pending`.
+        
+        To read the answer you just got, pass the `signal_id` from `run` or `run/stream`. Older sessions work
+        too: they may have fewer citation fields and no scores.
+        
+        Args:
+            session_id: The session_id parameter
+            limit: Turns per page (default 20)
+            cursor: `next_cursor` from the previous page
+            signal_id: Only the turn of this message: the `signal_id` that `run` returns, or the stream's first event and `connected` data
+            turn: Only this turn, by number
+        
+        Returns:
+            Successful Response
+        
+        Raises:
+            ApiError: If the request fails
+        """
+        path = "/sessions/{session_id}/outputs"
+        path = path.replace("{session_id}", str(session_id))
+        params: Dict[str, Any] = {}
+        if limit is not None:
+            params["limit"] = limit
+        if cursor is not None:
+            params["cursor"] = cursor
+        if signal_id is not None:
+            params["signal_id"] = signal_id
+        if turn is not None:
+            params["turn"] = turn
+        response = self._http.request("GET", path, params=params)
+        return SessionOutputsResponse.model_validate(response)
+
 
 class AsyncSessionsResource:
     """View session details across agents (async)"""
@@ -94,3 +133,42 @@ class AsyncSessionsResource:
         path = path.replace("{session_id}", str(session_id))
         response = await self._http.request("GET", path)
         return SessionMessagesResponse.model_validate(response)
+
+    async def get_outputs(self, session_id: str, limit: Optional[Union[int, None]] = None, cursor: Optional[Union[str, None]] = None, signal_id: Optional[Union[str, None]] = None, turn: Optional[Union[int, None]] = None) -> "SessionOutputsResponse":
+        """
+        Read a session's cited answers: each turn's answer, its citations and its confidence scores
+        
+        The session's turns, oldest first. Each turn has its question, its status, its outputs (today the
+        answer, with numbered citations to the documents and tables it used) and `scores`: the turn's
+        confidence-scoring jobs, which cover every model step of the turn (`covers: "turn"`). Scores arrive a
+        few seconds to minutes after the answer; poll until `scores.state` is no longer `pending`.
+        
+        To read the answer you just got, pass the `signal_id` from `run` or `run/stream`. Older sessions work
+        too: they may have fewer citation fields and no scores.
+        
+        Args:
+            session_id: The session_id parameter
+            limit: Turns per page (default 20)
+            cursor: `next_cursor` from the previous page
+            signal_id: Only the turn of this message: the `signal_id` that `run` returns, or the stream's first event and `connected` data
+            turn: Only this turn, by number
+        
+        Returns:
+            Successful Response
+        
+        Raises:
+            ApiError: If the request fails
+        """
+        path = "/sessions/{session_id}/outputs"
+        path = path.replace("{session_id}", str(session_id))
+        params: Dict[str, Any] = {}
+        if limit is not None:
+            params["limit"] = limit
+        if cursor is not None:
+            params["cursor"] = cursor
+        if signal_id is not None:
+            params["signal_id"] = signal_id
+        if turn is not None:
+            params["turn"] = turn
+        response = await self._http.request("GET", path, params=params)
+        return SessionOutputsResponse.model_validate(response)

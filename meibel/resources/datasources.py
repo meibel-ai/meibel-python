@@ -37,9 +37,13 @@ class DatasourcesResource:
         self.ingest = IngestResource(http)
         self.tables = TablesResource(http)
 
-    def list(self) -> "DatasourceListResponse":
+    def list(self, page_cursor: Optional[Union[str, None]] = None, page_size: Optional[Union[int, None]] = None) -> "DatasourceListResponse":
         """
         List Datasources
+        
+        Args:
+            page_cursor: Cursor for the next page, from a previous page's `next_cursor`
+            page_size: Page through datasources this many at a time. Omit both `page_size` and `page_cursor` to get every datasource in one response
         
         Returns:
             Successful Response
@@ -48,10 +52,15 @@ class DatasourcesResource:
             ApiError: If the request fails
         """
         path = "/datasources"
-        response = self._http.request("GET", path)
+        params: Dict[str, Any] = {}
+        if page_cursor is not None:
+            params["page_cursor"] = page_cursor
+        if page_size is not None:
+            params["page_size"] = page_size
+        response = self._http.request("GET", path, params=params)
         return DatasourceListResponse.model_validate(response)
 
-    def create(self, name: str, description: str = "", connector: Optional[Union["ConnectorConfig", None]] = None, metadata_config: Optional[Union[Dict[str, Any], Type[BaseModel]]] = None) -> "DatasourceResponse":
+    def create(self, name: str, description: str = "", connector: Optional[Union["ConnectorConfig", None]] = None, metadata_config: Optional[Union[Dict[str, Any], Type[BaseModel]]] = None, parse_priority: Optional[Union["ParsePriority", None]] = None) -> "DatasourceResponse":
         """
         Create Datasource
         
@@ -78,6 +87,8 @@ class DatasourcesResource:
             body["connector"] = _sv(connector)
         if _metadata_config is not None:
             body["metadata_config"] = _sv(_metadata_config)
+        if parse_priority is not None:
+            body["parse_priority"] = _sv(parse_priority)
         response = self._http.request("POST", path, json=body)
         return DatasourceResponse.model_validate(response)
 
@@ -152,9 +163,13 @@ class AsyncDatasourcesResource:
         self.ingest = AsyncIngestResource(http)
         self.tables = AsyncTablesResource(http)
 
-    async def list(self) -> "DatasourceListResponse":
+    async def list(self, page_cursor: Optional[Union[str, None]] = None, page_size: Optional[Union[int, None]] = None) -> "DatasourceListResponse":
         """
         List Datasources
+        
+        Args:
+            page_cursor: Cursor for the next page, from a previous page's `next_cursor`
+            page_size: Page through datasources this many at a time. Omit both `page_size` and `page_cursor` to get every datasource in one response
         
         Returns:
             Successful Response
@@ -163,10 +178,15 @@ class AsyncDatasourcesResource:
             ApiError: If the request fails
         """
         path = "/datasources"
-        response = await self._http.request("GET", path)
+        params: Dict[str, Any] = {}
+        if page_cursor is not None:
+            params["page_cursor"] = page_cursor
+        if page_size is not None:
+            params["page_size"] = page_size
+        response = await self._http.request("GET", path, params=params)
         return DatasourceListResponse.model_validate(response)
 
-    async def create(self, name: str, description: str = "", connector: Optional[Union["ConnectorConfig", None]] = None, metadata_config: Optional[Union[Dict[str, Any], Type[BaseModel]]] = None) -> "DatasourceResponse":
+    async def create(self, name: str, description: str = "", connector: Optional[Union["ConnectorConfig", None]] = None, metadata_config: Optional[Union[Dict[str, Any], Type[BaseModel]]] = None, parse_priority: Optional[Union["ParsePriority", None]] = None) -> "DatasourceResponse":
         """
         Create Datasource
         
@@ -193,6 +213,8 @@ class AsyncDatasourcesResource:
             body["connector"] = _sv(connector)
         if _metadata_config is not None:
             body["metadata_config"] = _sv(_metadata_config)
+        if parse_priority is not None:
+            body["parse_priority"] = _sv(parse_priority)
         response = await self._http.request("POST", path, json=body)
         return DatasourceResponse.model_validate(response)
 

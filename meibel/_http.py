@@ -12,6 +12,36 @@ from pydantic import BaseModel
 
 from .exceptions import ApiError, AuthenticationError, RateLimitError, NotFoundError
 
+import datetime as _dt
+import enum as _enum
+
+
+def _encode_query_value(value: Any) -> Any:
+    if isinstance(value, _enum.Enum):
+        return _encode_query_value(value.value)
+    if isinstance(value, (_dt.datetime, _dt.date, _dt.time)):
+        # ISO 8601 (str() would put a space between date and time)
+        return value.isoformat()
+    return value
+
+
+def _encode_query(params: Dict[str, Any]) -> Dict[str, Any]:
+    """Drop None values and encode the rest for the query string.
+
+    Lists stay lists (httpx repeats the key: ?stage=a&stage=b, which is what
+    FastAPI's List[str] = Query() reads); enums are sent as their value and
+    dates/times as ISO 8601.
+    """
+    out: Dict[str, Any] = {}
+    for key, value in params.items():
+        if value is None:
+            continue
+        if isinstance(value, (list, tuple)):
+            out[key] = [_encode_query_value(v) for v in value if v is not None]
+        else:
+            out[key] = _encode_query_value(value)
+    return out
+
 if TYPE_CHECKING:
     from ._streaming import SSEIterator, AsyncSSEIterator
 
@@ -107,7 +137,7 @@ class HttpClient:
         """Make an HTTP request."""
         # Filter out None values from params
         if params:
-            params = {k: v for k, v in params.items() if v is not None}
+            params = _encode_query(params)
 
         # Merge headers
         request_headers = {**self._headers}
@@ -144,7 +174,7 @@ class HttpClient:
         from ._streaming import SSEIterator
 
         if params:
-            params = {k: v for k, v in params.items() if v is not None}
+            params = _encode_query(params)
 
         request_headers = {**self._headers, "Accept": "text/event-stream"}
         if headers:
@@ -173,11 +203,11 @@ class HttpClient:
         method: str,
         path: str,
         *,
-        file: Any,
-        file_name: str,
+        file: Any = None,
+        file_name: str = "file",
         field_name: str = "file",
         params: Optional[Dict[str, Any]] = None,
-        form_fields: Optional[Dict[str, str]] = None,
+        form_fields: Optional[Dict[str, Any]] = None,
         headers: Optional[Dict[str, str]] = None,
         response_model: Optional[Type[T]] = None,
         timeout: Optional[float] = None,
@@ -194,7 +224,7 @@ class HttpClient:
         if headers:
             request_headers.update(headers)
         if params:
-            params = {k: v for k, v in params.items() if v is not None}
+            params = _encode_query(params)
 
         response = self._client.request(
             method=method, url=path, content=content_stream, params=params, headers=request_headers,
@@ -207,11 +237,11 @@ class HttpClient:
         method: str,
         path: str,
         *,
-        file: Any,
-        file_name: str,
+        file: Any = None,
+        file_name: str = "file",
         field_name: str = "file",
         params: Optional[Dict[str, Any]] = None,
-        form_fields: Optional[Dict[str, str]] = None,
+        form_fields: Optional[Dict[str, Any]] = None,
         headers: Optional[Dict[str, str]] = None,
     ) -> "SSEIterator[Any]":
         """Upload a file via streaming multipart/form-data and consume an SSE response."""
@@ -228,7 +258,7 @@ class HttpClient:
         if headers:
             request_headers.update(headers)
         if params:
-            params = {k: v for k, v in params.items() if v is not None}
+            params = _encode_query(params)
 
         response = self._client.send(
             self._client.build_request(
@@ -358,7 +388,7 @@ class AsyncHttpClient:
         """Make an HTTP request."""
         # Filter out None values from params
         if params:
-            params = {k: v for k, v in params.items() if v is not None}
+            params = _encode_query(params)
 
         # Merge headers
         request_headers = {**self._headers}
@@ -395,7 +425,7 @@ class AsyncHttpClient:
         from ._streaming import AsyncSSEIterator
 
         if params:
-            params = {k: v for k, v in params.items() if v is not None}
+            params = _encode_query(params)
 
         request_headers = {**self._headers, "Accept": "text/event-stream"}
         if headers:
@@ -424,11 +454,11 @@ class AsyncHttpClient:
         method: str,
         path: str,
         *,
-        file: Any,
-        file_name: str,
+        file: Any = None,
+        file_name: str = "file",
         field_name: str = "file",
         params: Optional[Dict[str, Any]] = None,
-        form_fields: Optional[Dict[str, str]] = None,
+        form_fields: Optional[Dict[str, Any]] = None,
         headers: Optional[Dict[str, str]] = None,
         response_model: Optional[Type[T]] = None,
         timeout: Optional[float] = None,
@@ -445,7 +475,7 @@ class AsyncHttpClient:
         if headers:
             request_headers.update(headers)
         if params:
-            params = {k: v for k, v in params.items() if v is not None}
+            params = _encode_query(params)
 
         response = await self._client.request(
             method=method, url=path, content=content_stream, params=params, headers=request_headers,
@@ -458,11 +488,11 @@ class AsyncHttpClient:
         method: str,
         path: str,
         *,
-        file: Any,
-        file_name: str,
+        file: Any = None,
+        file_name: str = "file",
         field_name: str = "file",
         params: Optional[Dict[str, Any]] = None,
-        form_fields: Optional[Dict[str, str]] = None,
+        form_fields: Optional[Dict[str, Any]] = None,
         headers: Optional[Dict[str, str]] = None,
     ) -> "AsyncSSEIterator[Any]":
         """Upload a file via streaming multipart/form-data and consume an SSE response."""
@@ -479,7 +509,7 @@ class AsyncHttpClient:
         if headers:
             request_headers.update(headers)
         if params:
-            params = {k: v for k, v in params.items() if v is not None}
+            params = _encode_query(params)
 
         response = await self._client.send(
             self._client.build_request(

@@ -10,6 +10,53 @@ from typing import Optional, List, Dict, Any, Union, Literal
 from uuid import UUID
 from enum import Enum
 from pydantic import BaseModel, Field
+import warnings
+from pydantic import model_validator
+
+
+class AgentByIdResponse(BaseModel):
+    agent_id: str = Field(description="The agent's permanent id.")
+    name: str = Field(description="The agent's name (slug).")
+    current_version_id: str = Field(description="The agent's current version: the newest saved one, or the one last restored.")
+    system_deployment_id: Optional[Union[str, None]] = Field(description="The agent's system deployment, which runs when a session names no deployment or version. Null when the agent was never deployed.", default=None)
+
+
+class AgentDeployment(BaseModel):
+    id: str
+    name: str = Field(description="Unique among the agent's deployments; how sessions and shares address it.")
+    description: Optional[Union[str, None]] = Field(default=None)
+    agent_id: str = Field(description="The agent's permanent id.")
+    version_id: str = Field(description="The version the deployment runs.")
+    version_name: Optional[Union[str, None]] = Field(description="That version's two-word name.", default=None)
+    is_system: Optional[bool] = Field(description="Whether this is the agent's system deployment.", default=None)
+    enabled: bool = Field(description="A disabled deployment takes no new sessions.")
+    session_defaults: Optional[Union[Dict[str, Any], None]] = Field(description="max_iterations_per_user_message and/or message_wait_timeout_seconds for new sessions.", default=None)
+    execution_policy_ids: Optional[Union[List[str], None]] = Field(default=None)
+    execution_policy: Optional[Union[Dict[str, Any], None]] = Field(default=None)
+    created_by: Optional[Union[str, None]] = Field(default=None)
+    created_at: Optional[Union[datetime, None]] = Field(default=None)
+    updated_by: Optional[Union[str, None]] = Field(default=None)
+    updated_at: Optional[Union[datetime, None]] = Field(default=None)
+
+
+class AgentDeploymentChange(BaseModel):
+    id: str
+    kind: str = Field(description="create, repoint, update, enable, disable, rename, delete or publish.")
+    actor: Optional[Union[str, None]] = Field(default=None)
+    from_version_id: Optional[Union[str, None]] = Field(default=None)
+    to_version_id: Optional[Union[str, None]] = Field(default=None)
+    note: Optional[Union[str, None]] = Field(default=None)
+    changes: Optional[Union[Dict[str, Any], None]] = Field(default=None)
+    source: Optional[Union[str, None]] = Field(description="Where the change came from: api, dashboard, or null.", default=None)
+    created_at: Optional[Union[datetime, None]] = Field(default=None)
+
+
+class AgentDeploymentHistoryResponse(BaseModel):
+    data: List["AgentDeploymentChange"]
+
+
+class AgentDeploymentsResponse(BaseModel):
+    data: List["AgentDeployment"]
 
 
 class AgentDetailResponse(BaseModel):
@@ -38,19 +85,28 @@ class AgentDetailResponse(BaseModel):
     execution_policy_ids: Optional[Union[List[str], None]] = Field(default=None)
     last_execution_status: Optional[Union[str, None]] = Field(default=None)
     last_execution_time: Optional[Union[datetime, None]] = Field(default=None)
+    agent_id: Optional[Union[str, None]] = Field(description="The agent's permanent id, the same across all its versions (`id` is this version's id). Use it with the `/agents/id/{agent_id}` routes. Null for an agent saved before permanent ids.", default=None)
+    system_deployment_id: Optional[Union[str, None]] = Field(description="The agent's system deployment: what `POST /agents/id/{agent_id}/sessions` runs when it names no deployment or version. Null when the agent was never deployed.", default=None)
 
 
 class AgentExecutionDetailsResponse(BaseModel):
-    """AgentExecutionDetailsResponse"""
+    """A session's details: the agent runner's, with where it ran and who started it. Same name as the
+runner's model, so the public schema keeps its name and only gains fields."""
     agent_id: Union[str, None]
     agent_name: Union[str, None]
     version: Union[str, None]
     status: str
+    is_pinned: Optional[Union[bool, None]] = Field(default=None)
     messages: List["MessageEntry"]
     tool_activity: List["ToolActivityEntry"]
     token_usage: List[Union[Dict[str, Any], None]]
     file_parsing: List["FileParseEntry"]
     result: List["ArtifactEntry"]
+    session_execution_policy: Optional[Union[Dict[str, Any], None]] = Field(description="max_iterations_per_user_message and/or message_wait_timeout_seconds", default=None)
+    effective_execution_policy: Optional[Union[Dict[str, Any], None]] = Field(description="max_iterations_per_user_message and/or message_wait_timeout_seconds", default=None)
+    permanent_agent_id: Optional[Union[str, None]] = Field(description="The agent's permanent id. `agent_id` here is the id of the version the session ran.", default=None)
+    deployment_id: Optional[Union[str, None]] = Field(description="The deployment the session ran on; null when it ran on none.", default=None)
+    owner: Optional[Union[str, None]] = Field(description="The Meibel user id of whoever started the session; null when not recorded.", default=None)
 
 
 class AgentIdentityContext(BaseModel):
@@ -78,6 +134,28 @@ class AgentListResponse(BaseModel):
     limit: Optional[Union[int, None]] = Field(default=None)
 
 
+class AgentSession(BaseModel):
+    session_id: str
+    agent_id: Optional[Union[str, None]] = Field(description="The agent's permanent id.", default=None)
+    title: Optional[Union[str, None]] = Field(default=None)
+    status: str
+    version_name: Optional[Union[str, None]] = Field(description="The two-word name of the version the session ran.", default=None)
+    deployment_id: Optional[Union[str, None]] = Field(description="The deployment it ran on; null when none.", default=None)
+    deployment_name: Optional[Union[str, None]] = Field(description="Null when it ran on no deployment, or that deployment is gone.", default=None)
+    source: Optional[Union[str, None]] = Field(description="Where it started: api, new_session, builder_test, try, share, or null for older sessions.", default=None)
+    owner: Optional[Union[str, None]] = Field(description="The Meibel user id of whoever started it; null when not recorded.", default=None)
+    start_time: datetime
+    last_message_at: Optional[Union[datetime, None]] = Field(default=None)
+
+
+class AgentSessionsResponse(BaseModel):
+    data: List["AgentSession"]
+    total: int
+    offset: int
+    limit: Optional[Union[int, None]] = Field(default=None)
+    tests: int = Field(description="How many of the agent's sessions are tests (builder tests and Try).")
+
+
 class AgentSummary(BaseModel):
     id: str
     name: str
@@ -88,8 +166,11 @@ class AgentSummary(BaseModel):
     llm_model: str
     tool_count: int
     datasource_count: int
+    tags: Optional[List[str]] = Field(description="Agent tags, e.g. 'batch-agent' and 'batch-definition:<id>' on agents a unified batch definition created.", default=None)
     last_execution_status: Optional[Union[str, None]] = Field(default=None)
     last_execution_time: Optional[Union[datetime, None]] = Field(default=None)
+    agent_id: Optional[Union[str, None]] = Field(description="The agent's permanent id, the same across all its versions (`id` is this version's id). Use it with the `/agents/id/{agent_id}` routes. Null for an agent saved before permanent ids.", default=None)
+    system_deployment_id: Optional[Union[str, None]] = Field(description="The agent's system deployment: what `POST /agents/id/{agent_id}/sessions` runs when it names no deployment or version. Null when the agent was never deployed.", default=None)
 
 
 class AgentToolDefinition(BaseModel):
@@ -98,11 +179,69 @@ class AgentToolDefinition(BaseModel):
     type: str = Field(description="Tool type: rag_search, database_query, etc.")
     description: Optional[Union[str, None]] = Field(description="Description shown to LLM", default=None)
     config: Optional[Union[Dict[str, Any], None]] = Field(description="Tool config passed to activity via tool_context (datasource_id, base_prompt, etc.)", default=None)
-    parameters_schema: Optional[Union[Dict[str, Any], None]] = Field(description="Optional override for the tool's parameters schema", default=None)
+    parameters_schema: Optional[Union[Dict[str, Any], None]] = Field(description="max_iterations_per_user_message and/or message_wait_timeout_seconds", default=None)
     use_for: Optional[Union[List[str], None]] = Field(description="When to use this tool (injected into system prompt)", default=None)
     avoid_for: Optional[Union[List[str], None]] = Field(description="When NOT to use this tool (injected into system prompt)", default=None)
     require_approval: Optional[Union[bool, None]] = Field(description="If true, workflow pauses for human approval before executing this tool", default=None)
     approval_message: Optional[Union[str, None]] = Field(description="Message to display when requesting approval (supports {{variable}} templates)", default=None)
+
+
+class AgentVersion(BaseModel):
+    version: Optional[Union[int, None]] = Field(description="The version's number within the agent.", default=None)
+    version_id: str = Field(description="The version's id.")
+    version_name: str = Field(description="The version's two-word name.")
+    parent_version: Optional[Union[int, None]] = Field(description="The number of the version it was saved from.", default=None)
+    is_current: bool = Field(description="Whether this is the agent's current version.")
+    created_by: Optional[Union[str, None]] = Field(default=None)
+    created_at: datetime
+
+
+class AgentVersionChange(BaseModel):
+    kind: str = Field(description="update (a save), restore, publish, or delete.")
+    actor: Optional[Union[str, None]] = Field(default=None)
+    from_version: Optional[Union[int, None]] = Field(default=None)
+    from_version_id: Optional[Union[str, None]] = Field(default=None)
+    to_version: Optional[Union[int, None]] = Field(default=None)
+    to_version_id: Optional[Union[str, None]] = Field(default=None)
+    note: Optional[Union[str, None]] = Field(default=None)
+    created_at: datetime
+
+
+class AgentVersionDetailResponse(BaseModel):
+    """One version's full configuration. `id` is the version id and `version` its two-word name."""
+    id: str
+    name: str
+    display_name: str
+    catalog_urn: str
+    version: str
+    parent_version: Optional[Union[str, None]] = Field(default=None)
+    type: str
+    description: Optional[Union[str, None]] = Field(default=None)
+    llm_model: str
+    fallback_models: List[str]
+    datasources: List[str]
+    instructions: str
+    tools: List[Dict[str, Any]]
+    artifacts: List[str]
+    confidence_configs: List[str]
+    temperature: Union[float, int]
+    max_tokens: Optional[Union[int, None]] = Field(default=None)
+    tags: List[str]
+    icon: Optional[Union[str, None]] = Field(default=None)
+    created_by: Optional[Union[str, None]] = Field(default=None)
+    created_at: Optional[Union[datetime, None]] = Field(default=None)
+    execution_policy: Optional[Union["ExecutionPolicy", None]] = Field(description="Execution policy applied to this agent's sessions.", default=None)
+    execution_policy_ids: Optional[Union[List[str], None]] = Field(default=None)
+    last_execution_status: Optional[Union[str, None]] = Field(default=None)
+    last_execution_time: Optional[Union[datetime, None]] = Field(default=None)
+    agent_id: Optional[Union[str, None]] = Field(description="The agent's permanent id, the same across all its versions (`id` is this version's id). Use it with the `/agents/id/{agent_id}` routes. Null for an agent saved before permanent ids.", default=None)
+    system_deployment_id: Optional[Union[str, None]] = Field(description="The agent's system deployment: what `POST /agents/id/{agent_id}/sessions` runs when it names no deployment or version. Null when the agent was never deployed.", default=None)
+    version_number: Optional[Union[int, None]] = Field(description="The version's number within the agent.", default=None)
+    is_current: Optional[bool] = Field(description="Whether this is the agent's current version.", default=None)
+
+
+class AgentVersionHistoryResponse(BaseModel):
+    data: List["AgentVersionChange"]
 
 
 class AgentVersionListResponse(BaseModel):
@@ -124,6 +263,10 @@ class AgentVersionSummary(BaseModel):
     is_published: bool
     published_at: Optional[Union[datetime, None]] = Field(default=None)
     commit_message: Optional[Union[str, None]] = Field(default=None)
+
+
+class AgentVersionsResponse(BaseModel):
+    data: List["AgentVersion"]
 
 
 class Artifact(BaseModel):
@@ -195,7 +338,8 @@ class BatchDefinitionFilters(BaseModel):
     """Recipe-level filters. element_ids belongs here; per-execution overrides use BatchInputOverrides on the execution row."""
     regex: Optional[Union[str, None]] = Field(description="Filter Data Elements by name pattern (regex)", default=None)
     media_types: Optional[Union[List[str], None]] = Field(description="Filter Data Elements by content type", default=None)
-    element_ids: Optional[Union[List[str], None]] = Field(description="Recipe-pinned subset of Data Element IDs.", default=None)
+    element_ids: Optional[Union[List[str], None]] = Field(description="Recipe-pinned subset of Data Element IDs (at most 25,000).", default=None)
+    exclude: Optional[Union[List[str], None]] = Field(description="Glob patterns of input files to skip, e.g. `[\"*.tmp\", \"__MACOSX/\"]`. Absent, null or `[]` = skip nothing; a list is used exactly as given. A pattern without `/` matches a file name (the last path segment) in any folder; a pattern ending in `/` (no other `/`) matches a folder name anywhere in the path, so everything under it is skipped. `*` matches any characters within one name, `?` exactly one; matching ignores case. Any other `/` (leading or in the middle) and `**` are rejected, as are empty patterns, control characters, patterns over 200 characters and more than 100 patterns. On update, a `filters` object without `exclude` (or with null) keeps the current list.", default=None)
 
 
 class BatchDefinitionResponse(BaseModel):
@@ -210,18 +354,81 @@ class BatchDefinitionResponse(BaseModel):
     agent_urn: str
     agent_spec_json: Dict[str, Any]
     input_datasource_id: str
-    filters: Optional[Union[Dict[str, Any], None]] = Field(description="Optional override for the tool's parameters schema", default=None)
+    filters: Optional[Union[Dict[str, Any], None]] = Field(description="max_iterations_per_user_message and/or message_wait_timeout_seconds", default=None)
     output_datasource_id: Optional[Union[str, None]] = Field(default=None)
     user_message: Optional[Union[str, None]] = Field(default=None)
     concurrency: int
     retry_limit: int
-    recurrence_cron: Optional[Union[str, None]] = Field(default=None)
     description: Optional[Union[str, None]] = Field(default=None)
     execution_policy: Optional[Union["ExecutionPolicy", None]] = Field(default=None)
     execution_policy_ids: Optional[Union[List[str], None]] = Field(default=None)
+    mode: Optional[Union[str, None]] = Field(default=None)
+    item_timeout_seconds: Optional[Union[int, None]] = Field(description="'extract' and 'transform' modes only: time limit for one attempt at the whole item, in seconds (60-21600). Null = worker default (24 hours). Unified definitions use attempt_timeout_seconds instead; item_timeout_seconds on a unified definition is a 422.", default=None)
+    attempt_timeout_seconds: Optional[Union[int, None]] = Field(description="Unified mode only. Time limit for one attempt of one unit: the whole file for a single-file item, one sheet for a workbook. The same limit applies to items and sheets, and each retry is a new attempt with its own limit. Default 86,400 s (1 day). Replaces item_timeout_seconds on unified definitions. In seconds (60-604800); null = the default. Null for other modes, and for unified definitions using the default.", default=None)
+    transform_agent_urn: Optional[Union[str, None]] = Field(description="Unified mode: catalog URN of the transform agent version this definition pins; null for other modes.", default=None)
+    transform_agent_spec_json: Optional[Union[Dict[str, Any], None]] = Field(description="max_iterations_per_user_message and/or message_wait_timeout_seconds", default=None)
+    artifact_urn: Optional[Union[str, None]] = Field(description="Unified mode: URN of the target artifact; null for other modes. The artifact describes ONE record. Each output file (one per input file) is a list of records: 0, 1 or N, always a list. If the artifact's top level is already an array, its `items` is used as the record and the create/update response carries a warning.", default=None)
+    guidance_prompt: Optional[Union[str, None]] = Field(description="Unified mode: extraction-specific instructions given to both agents (appended to the extract agent's instructions, passed to transform_file as `guidance`); null when none or for other modes.", default=None)
+    fail_item_on_no_records: Optional[Union[bool, None]] = Field(description="Unified mode only. Trigger: an item (input file) yields no usable records (the run was clean but produced zero records, or every field of every record is empty). When true (default): the item fails, with a fatal 'no_records_extracted' issue, or 'empty_input' when every sheet of the file is blank. When false: the item succeeds with an 'empty_output' / 'empty_input' warning. Every definition has a value (default true); other modes ignore it.", default=None)
+    fail_item_on_sub_item_no_records: Optional[Union[bool, None]] = Field(description="Unified mode only. Trigger: a non-blank sheet of a structured file yields no usable records. When true: the item fails with a fatal 'no_records_extracted' issue naming the sheet. When false (default): the item carries a per-sheet warning instead. Blank sheets never fail an item on their own. Every definition has a value (default false); other modes ignore it.", default=None)
+    fail_item_on_sub_item_error: Optional[Union[bool, None]] = Field(description="Unified mode only. Trigger: a sheet of a workbook fails (any 'process_failed' cause). When true (default, the behaviour before this setting existed): the item fails and the other sheets' outputs are removed. When false: the other sheets' outputs are kept and the item succeeds; the failed sheet is reported as a sheet-level error (code 'sub_item_failed', severity 'error', with the sheet name and its error message). If every sheet fails, the item fails either way. Every definition has a value (default true); other modes ignore it.", default=None)
+    fail_on_source_missing_required_values: Optional[Union[bool, None]] = Field(description="Unified mode only, and only for structured inputs (CSV, TSV, JSON, JSONL, XLSX, XLS, Parquet: the files that go to the transform agent). Trigger: a source row that the extraction treats as a record has no value in the source for one of the artifact's required fields. When true (default, the behaviour before this setting existed): the sheet or file holding that row fails (a failed sheet is then handled by fail_item_on_sub_item_error). When false: such rows are left out of the output and listed for review (an audit file next to the output and a 'source_missing_required_values' warning). A required value that is present in the source but missing from the output is always an error, whatever this setting. On unstructured inputs (PDFs and other files that go to the extract agent) a missing required value is always a failure; this setting does not apply to them. Every definition has a value (default true); other modes ignore it.", default=None)
+    skip_hidden_sub_items: Optional[Union[bool, None]] = Field(description="Unified mode only. Trigger: a workbook has hidden or very-hidden sheets. When true (default): those sheets are skipped (not transformed, no output file) and the item carries a 'hidden_sub_items_skipped' warning (category 'input', severity 'info') listing them. When false: hidden sheets are transformed like visible ones. Every definition has a value (default true); other modes ignore it.", default=None)
     created_at: datetime
     created_by: str
     deleted_at: Optional[Union[datetime, None]] = Field(default=None)
+    recurrence_cron: Optional[Union[str, None]] = Field(description="Scheduled batch definitions were removed.", default=None, exclude=True)
+
+    @model_validator(mode="after")
+    def _warn_removed_fields(self):
+        for name in ("recurrence_cron",):
+            if name in self.model_fields_set:
+                warnings.warn(
+                    f"{type(self).__name__}.{name} was removed from the API; it is ignored and not sent.",
+                    DeprecationWarning,
+                    stacklevel=2,
+                )
+        return self
+
+
+class BatchExecutionItemState(BaseModel):
+    """One item of a batch execution: its live state and, once an attempt has settled, its full result."""
+    data_element_id: Optional[Union[str, None]] = Field(description="The input data element", default=None)
+    filename: Optional[Union[str, None]] = Field(description="The input file's name", default=None)
+    route: Optional[Union[str, None]] = Field(description="Unified runs: 'extract' or 'transform'", default=None)
+    state: Optional[Union[str, None]] = Field(description="queued, running, retrying, succeeded, failed, skipped or cancelled", default=None)
+    attempt: Optional[Union[int, None]] = Field(description="The current (or last) attempt; 0 before the first", default=None)
+    max_attempts: Optional[Union[int, None]] = Field(default=None)
+    version: Optional[Union[int, None]] = Field(description="Increases with every state change of the item", default=None)
+    error: Optional[Union[str, None]] = Field(default=None)
+    output_artifacts: Optional[List[str]] = Field(description="Output artifact names", default=None)
+    issue_counts: Optional[Union[Dict[str, int], None]] = Field(default=None)
+    issues: Optional[List[Dict[str, Any]]] = Field(default=None)
+    issues_truncated: Optional[Union[bool, None]] = Field(default=None)
+    issues_omitted: Optional[Union[int, None]] = Field(default=None)
+    queued_at: Optional[Union[str, None]] = Field(default=None)
+    started_at: Optional[Union[str, None]] = Field(default=None)
+    finished_at: Optional[Union[str, None]] = Field(default=None)
+    state_changed_at: Optional[Union[str, None]] = Field(default=None)
+    attempt_times: Optional[Union[List[Dict[str, Any]], None]] = Field(default=None)
+    result: Optional[Union["BatchItemResult", None]] = Field(description="The item's full result (outputs, error, warnings, issues, attempts, timestamps), the same shape as a batch execution's items[] used to be. Null while the item has no settled attempt.", default=None)
+
+
+class BatchExecutionItemsPage(BaseModel):
+    """One page of a batch execution's items, ordered by data_element_id."""
+    batch_execution_id: str
+    batch_status: Optional[Union[str, None]] = Field(default=None)
+    total_items: Optional[Union[int, None]] = Field(default=None)
+    succeeded: Optional[Union[int, None]] = Field(default=None)
+    failed: Optional[Union[int, None]] = Field(default=None)
+    skipped: Optional[Union[int, None]] = Field(default=None)
+    active: Optional[Union[int, None]] = Field(default=None)
+    retry_queue: Optional[Union[int, None]] = Field(default=None)
+    total_retries: Optional[Union[int, None]] = Field(default=None)
+    output_datasource_id: Optional[Union[str, None]] = Field(default=None)
+    source: Optional[Union[str, None]] = Field(description="Where the items come from: 'table' (stored results), 'workflow' (a running batch's live state), 'stored' (results of an older finished batch) or 'unavailable' (counters only).", default=None)
+    items: Optional[List["BatchExecutionItemState"]] = Field(default=None)
+    next_after: Optional[Union[str, None]] = Field(description="Pass as `after` to read the next page; null on the last page", default=None)
 
 
 class BatchExecutionResponse(BaseModel):
@@ -231,19 +438,52 @@ class BatchExecutionResponse(BaseModel):
     customer_id: str
     project_id: str
     agent_urn: Optional[Union[str, None]] = Field(default=None)
-    batch_spec_json: Optional[Union[Dict[str, Any], None]] = Field(description="Optional override for the tool's parameters schema", default=None)
+    batch_spec_json: Optional[Union[Dict[str, Any], None]] = Field(description="max_iterations_per_user_message and/or message_wait_timeout_seconds", default=None)
     agent_spec_json: Optional[Union[Dict[str, Any], None]] = Field(default=None)
+    transform_agent_urn: Optional[Union[str, None]] = Field(description="Unified mode: catalog URN of the transform agent the definition pins; null for other modes.", default=None)
+    transform_agent_spec_json: Optional[Union[Dict[str, Any], None]] = Field(description="max_iterations_per_user_message and/or message_wait_timeout_seconds", default=None)
     input_datasource_id: Optional[Union[str, None]] = Field(default=None)
     output_datasource_id: Optional[Union[str, None]] = Field(default=None)
-    input_overrides: Optional[Union[Dict[str, Any], None]] = Field(description="Optional override for the tool's parameters schema", default=None)
+    input_overrides: Optional[Union[Dict[str, Any], None]] = Field(description="max_iterations_per_user_message and/or message_wait_timeout_seconds", default=None)
     total_items: Optional[Union[int, None]] = Field(default=None)
     succeeded: Optional[Union[int, None]] = Field(default=None)
     failed: Optional[Union[int, None]] = Field(default=None)
+    skipped: Optional[Union[int, None]] = Field(description="Unified mode: items not processed because the unstructured file had no parsed copy yet (item status 'skipped'). Counted in total_items, not in succeeded or failed. Null when the worker did not report it.", default=None)
+    warning_counts: Optional[Union[Dict[str, int], None]] = Field(description="Deprecated: use `issue_counts`. Null on unified runs since ARS 0.0.111 (DEL-1835; ARS still accepts it from an older worker but no longer returns it) and always null for 'extract' / 'transform' runs. Was: succeeded items per warning code (DEL-1819).", default=None)
+    warning_category_counts: Optional[Union[Dict[str, int], None]] = Field(description="Deprecated: use `issue_counts`. Null on unified runs since ARS 0.0.111 (DEL-1835; ARS still accepts it from an older worker but no longer returns it) and always null for 'extract' / 'transform' runs. Was: succeeded items per warning category (DEL-1819).", default=None)
+    issue_counts: Optional[Union["IssueCounts", None]] = Field(description="Unified mode (DEL-1835): issue totals over every item, succeeded and failed, by_severity, by_category and by_code; each entry has occurrences (issues, summed over their count) and items (items with at least one such issue). The gap between errors and fatal issues is what the definition's settings tolerated. Null for 'extract' / 'transform' runs and runs reported by a worker from before DEL-1835.", default=None)
+    failed_sub_items: Optional[Union[int, None]] = Field(description="Unified mode (DEL-1835): sheets that failed across the run, including those tolerated because fail_item_on_sub_item_error is false (their item succeeded). Null for 'extract' / 'transform' runs and runs reported by a worker from before DEL-1835.", default=None)
     start_time: datetime
     end_time: Optional[Union[datetime, None]] = Field(default=None)
     status: str
     error: Optional[Union[str, None]] = Field(description="Overall error message", default=None)
-    items: Optional[Union[List["BatchItemResult"], None]] = Field(description="Per-item results (populated on completion by status callback)", default=None)
+    items: Optional[Union[List["BatchItemResult"], None]] = Field(description="Per-item results of runs from before DEL-1890 (populated on completion by the status callback). Null when `items_paged` is true: read the items from GET /batch-execution/id/{id}/items instead (each item's `result` has this shape).", default=None)
+    item_buckets: Optional[Union["RunItemBuckets", None]] = Field(description="DEL-1903: where a finished run's files landed (unified runs whose items are paged, `items_paged`). Null while running, for runs with no issues (extract / transform), and for runs with inline `items` (compute it from those).", default=None)
+    items_paged: Optional[Union[bool, None]] = Field(description="DEL-1890: true when the run's items are only available paged, from GET /batch-execution/id/{id}/items (every run started since DEL-1890; up to 25,000 items). `items` is then null.", default=None)
+    excluded_files: Optional[Union[int, None]] = Field(description="DEL-1750: the number of input files skipped because they matched the definition's filters.exclude; they never became items (not counted in total_items). Set once the input listing has finished (0 when nothing was excluded); null before that, and for runs on the V1 batch engine, which does not record it.", default=None)
+    excluded_file_examples: Optional[Union[List[str], None]] = Field(description="DEL-1750: up to 5 names of the input files skipped because they matched the definition's filters.exclude (they never became items), in listing order. Set (possibly empty) when `excluded_files` is set; null otherwise.", default=None)
+
+
+class BatchItemAttemptTime(BaseModel):
+    """One attempt of an item (DEL-1878)."""
+    attempt: Optional[Union[int, None]] = Field(description="1 for the first attempt", default=None)
+    started_at: Optional[Union[str, None]] = Field(description="When the attempt started. ISO-8601 UTC with microseconds and a trailing Z, e.g. 2026-11-10T13:34:23.815696Z.", default=None)
+    ended_at: Optional[Union[str, None]] = Field(description="When the attempt settled; null while it runs. ISO-8601 UTC with microseconds and a trailing Z, e.g. 2026-11-10T13:34:23.815696Z.", default=None)
+
+
+class BatchItemIssue(BaseModel):
+    """One thing worth reporting about an item: a failure, a problem that was tolerated, or a fact."""
+    code: str = Field(description="What happened, e.g. 'required_value_missing'. Each code has a fixed severity and category; see BATCH_DEFINITION_API.md, 'Issues', for the list.")
+    severity: "IssueSeverity" = Field(description="'error': something failed or was lost. 'warning': the output may be incomplete or questionable. 'info': a fact with no quality impact. Fixed per code; a definition setting never changes it.")
+    category: "IssueCategory" = Field(description="The kind of problem, for filtering.")
+    fatal: bool = Field(description="Whether this issue failed its unit (the item, or the sheet). Decided by the setting named in decided_by, or fixed for the code when decided_by is null.")
+    retryable: bool = Field(description="Whether running the unit again could give a different result. False only when the cause was proven to lie in the input or in the configuration. A setting never changes it.")
+    decided_by: Optional[Union[str, None]] = Field(description="The definition setting that made the issue fatal or not (e.g. 'fail_item_on_sub_item_error'). Null when no setting governs it.", default=None)
+    scope: Optional[Union["IssueScope", None]] = Field(description="Where the issue happened.", default=None)
+    message: str = Field(description="A self-contained, human-readable explanation. Never contains cell values.")
+    count: Optional[Union[int, None]] = Field(description="How many occurrences this issue stands for (e.g. rows).", default=None)
+    attempt: Optional[Union[int, None]] = Field(description="The attempt of the unit that produced the issue: 1 for the first, 2 for the first retry.", default=None)
+    details: Optional[Union[Dict[str, Any], None]] = Field(description="Code-specific data, documented per code. Not needed to sort, filter or flag issues.", default=None)
 
 
 class BatchItemResult(BaseModel):
@@ -251,9 +491,19 @@ class BatchItemResult(BaseModel):
     input_data_element_id: str
     filename: str
     status: str
+    source_path: Optional[Union[str, None]] = Field(description="DEL-1891: the input data element's path relative to the input datasource's root (e.g. 'folderA/spec.pdf'; an archive member 'folderA/thread.eml/quote.pdf'), set by the worker from DEL-1891 on. `filename` stays the display name. Absent (null) for items from older runs, whose filenames were unique within the run.", default=None)
     error: Optional[Union[str, None]] = Field(default=None)
+    error_reason: Optional[Union[str, None]] = Field(description="Deprecated, always null since ARS 0.0.111 (DEL-1835): use the code of the item's fatal issue in `issues`. Unified runs only ever had it (DEL-1827, 'process_failed' / 'no_records_extracted' / 'empty_input'); ARS still accepts it from an older worker but no longer returns it.", default=None)
     output_artifacts: Optional[Union[List[Union[Dict[str, Any], None]], None]] = Field(default=None)
     attempts: Optional[Union[int, None]] = Field(default=None)
+    warnings: Optional[Union[List[Union[Dict[str, Any], None]], None]] = Field(description="Deprecated (unified runs): use `issues`. On unified runs this list is derived from `issues` and will be removed for unified runs once `issues` is complete; 'extract' / 'transform' runs keep it unchanged. Non-fatal findings about the item; a succeeded item can carry them. Each is an object with a 'code' and a 'category' to filter on, plus code-specific keys. On unified runs a 'severity' key is not returned (since ARS 0.0.111; use issues[].severity); warnings of other modes never had one. Category 'input' (unified mode, DEL-1827): 'empty_input' (the input, or a sheet of it, is blank; artifact, filenames) and 'hidden_sub_items_skipped' (hidden or very-hidden sheets of the workbook were skipped because the definition's skip_hidden_sub_items is true; artifact, filename = the workbook, sheets = the skipped sheet names). Category 'output_quality' (unified mode, DEL-1819): 'empty_output' (the run was clean but yielded no records, or every field of every record empty; artifacts, filenames), 'mostly_empty_record' (records with at least 80% of their fields empty; artifact, filename, message, records, fields, mostly_empty_records = 0-based indices (first 20), mostly_empty_record_count) and 'mostly_empty_output' (at least half of the records are mostly empty; artifact, filename, message, records, fields, empty_values, empty_fields, mostly_empty_record_count), and (DEL-1834) 'sub_item_failed' (a sheet failed and the definition's fail_item_on_sub_item_error is false, so the other sheets were kept; artifact, filename, sheet, message, retryable) and 'source_missing_required_values' (rows whose source has no value for a required field were left out because the definition's fail_on_source_missing_required_values is false; structured inputs only; the full list is in a '.skipped.json' file next to the output). Category 'schema_mismatch': 'unrecognized_artifact_key' (keys, declared_empty), 'unrecognized_nested_field' (paths, total), 'missing_required_artifact'. Category 'serialization': 'artifact_serialization_failed'. Category 'grounding': 'bbox_extraction_failed' (artifact). Unknown codes have category 'other'. Warnings stored before 0.0.107 have no category. Empty when there are none.", default=None)
+    issues: Optional[Union[List["BatchItemIssue"], None]] = Field(description="Unified mode (DEL-1835): every error, warning and info about the item, succeeded or failed, as one typed list. Each issue has a code, a severity ('info' / 'warning' / 'error', fixed per code), a category, whether it was fatal (failed its unit: the item or a sheet), whether it is retryable, the setting that decided fatal (decided_by), where it happened (scope), a self-contained message, a count, the attempt that produced it, and code-specific details. The item's status and error are derived from its issues. Null for 'extract' / 'transform' runs and for items reported by a worker from before DEL-1835.", default=None)
+    timeout_seconds: Optional[Union[int, None]] = Field(description="Unified mode (DEL-1836): the item's overall time limit in seconds, computed by the worker as attempt_timeout_seconds x units x (1 + retry_limit) plus a margin, where units is 1 for a single file and the number of data sheets for a workbook. A ceiling, not an expected runtime (a UI can show \"may take up to N\"). Null for 'extract' / 'transform' runs and for items reported by a worker from before DEL-1836.", default=None)
+    queued_at: Optional[Union[str, None]] = Field(description="When the batch listed the item (every item, skipped included). ISO-8601 UTC with microseconds and a trailing Z, e.g. 2026-11-10T13:34:23.815696Z. Null for items from before DEL-1878.", default=None)
+    started_at: Optional[Union[str, None]] = Field(description="When the item's first attempt started. ISO-8601 UTC with microseconds and a trailing Z, e.g. 2026-11-10T13:34:23.815696Z. Null if it never ran, or for items from before DEL-1878.", default=None)
+    finished_at: Optional[Union[str, None]] = Field(description="When the item reached its final state (succeeded, failed, cancelled or skipped). ISO-8601 UTC with microseconds and a trailing Z, e.g. 2026-11-10T13:34:23.815696Z. Null for items from before DEL-1878.", default=None)
+    state_changed_at: Optional[Union[str, None]] = Field(description="When the item entered its current state. A stored item is final, so this is its finished_at when the worker did not report state_changed_at. ISO-8601 UTC with microseconds and a trailing Z, e.g. 2026-11-10T13:34:23.815696Z. Null for items from before DEL-1878.", default=None)
+    attempt_times: Optional[Union[List["BatchItemAttemptTime"], None]] = Field(description="One entry per attempt: {attempt, started_at, ended_at} (ended_at null while it runs). Timestamps: ISO-8601 UTC with microseconds and a trailing Z, e.g. 2026-11-10T13:34:23.815696Z. Null for items from before DEL-1878.", default=None)
 
 
 class BodySendChatMessageStream(BaseModel):
@@ -261,7 +511,29 @@ class BodySendChatMessageStream(BaseModel):
     timeout_seconds: Optional[Union[int, None]] = Field(default=None)
     include_thinking: Optional[Union[bool, None]] = Field(default=None)
     include_tool_activity: Optional[Union[bool, None]] = Field(default=None)
-    files: Optional[Union[List[str], None]] = Field(default=None)
+    pages: Optional[Union[List[str], None]] = Field(default=None)
+    files: Optional[Union[List[bytes], None]] = Field(default=None)
+
+
+class BodySendRun(BaseModel):
+    user_message: Optional[Union[str, None]] = Field(default=None)
+    timeout_seconds: Optional[Union[int, None]] = Field(default=None)
+    include_thinking: Optional[Union[bool, None]] = Field(default=None)
+    include_tool_activity: Optional[Union[bool, None]] = Field(default=None)
+    pages: Optional[Union[List[str], None]] = Field(default=None)
+    files: Optional[Union[List[bytes], None]] = Field(default=None)
+    include: Optional[Union[List["IncludeOption"], None]] = Field(description="Opt-in extras; repeat the field for more than one. `outputs`: `run` adds `outputs` (the answer with its citations, its turn and its scores) to its reply, and `run/stream` sends one `citation` event per citation and then one `output` event just before the final `completion`. Without `include`, the reply and the events are exactly as before.", default=None)
+
+
+class BodySendRunStream(BaseModel):
+    user_message: Optional[Union[str, None]] = Field(default=None)
+    timeout_seconds: Optional[Union[int, None]] = Field(default=None)
+    include_thinking: Optional[Union[bool, None]] = Field(default=None)
+    include_tool_activity: Optional[Union[bool, None]] = Field(default=None)
+    stream_deltas: Optional[bool] = Field(default=None)
+    pages: Optional[Union[List[str], None]] = Field(default=None)
+    files: Optional[Union[List[bytes], None]] = Field(default=None)
+    include: Optional[Union[List["IncludeOption"], None]] = Field(description="Opt-in extras; repeat the field for more than one. `outputs`: `run` adds `outputs` (the answer with its citations, its turn and its scores) to its reply, and `run/stream` sends one `citation` event per citation and then one `output` event just before the final `completion`. Without `include`, the reply and the events are exactly as before.", default=None)
 
 
 class BoundingBox(BaseModel):
@@ -276,7 +548,7 @@ class CallToAction(BaseModel):
     """An action the user can take."""
     label: str
     action: str
-    action_data: Optional[Union[Dict[str, Any], None]] = Field(description="Optional override for the tool's parameters schema", default=None)
+    action_data: Optional[Union[Dict[str, Any], None]] = Field(description="max_iterations_per_user_message and/or message_wait_timeout_seconds", default=None)
 
 
 class ChatMessageRequest(BaseModel):
@@ -304,6 +576,36 @@ class ChatResponse(BaseModel):
     follow_up_questions: Optional[Union[List[str], None]] = Field(default=None)
     call_to_actions: Optional[Union[List["CallToAction"], None]] = Field(default=None)
     artifacts: Optional[Union[List["Artifact"], None]] = Field(default=None)
+
+
+class Citation(BaseModel):
+    """One numbered source of an answer. Fields the agent did not record are absent, not null."""
+    n: int = Field(description="The number the answer text uses: `[n]`")
+    kind: str = Field(description="`document` or `table` (a data query). An open set.")
+    title: Optional[Union[str, None]] = Field(default=None)
+    url: Optional[Union[str, None]] = Field(default=None)
+    snippet: Optional[Union[str, None]] = Field(description="The cited passage, or for a table the rows' summary", default=None)
+    datasource_id: Optional[Union[str, None]] = Field(default=None)
+    data_element_id: Optional[Union[str, None]] = Field(default=None)
+    original_filename: Optional[Union[str, None]] = Field(default=None)
+    page_number: Optional[Union[int, None]] = Field(default=None)
+    section_headings: Optional[Union[List[str], None]] = Field(default=None)
+    relevance_score: Optional[Union[float, None]] = Field(default=None)
+    tool_name: Optional[Union[str, None]] = Field(default=None)
+    chunk_id: Optional[Union[str, None]] = Field(description="The cited chunk of the document", default=None)
+    item_labels: Optional[Union[List[str], None]] = Field(description="Element types in the chunk, such as text or table", default=None)
+    regions: Optional[Union[List["CitationRegion"], None]] = Field(description="Where the chunk is on its pages", default=None)
+    tables: Optional[Union[List[str], None]] = Field(description="The tables a data query read", default=None)
+
+
+class CitationRegion(BaseModel):
+    """One box of the cited passage on a page, in PDF points (Docling coordinates)."""
+    page: int
+    l: float
+    t: float
+    r: float
+    b: float
+    coord_origin: Optional[Union[str, None]] = Field(description="`BOTTOMLEFT` or `TOPLEFT`", default=None)
 
 
 class CloudStorageConnector(BaseModel):
@@ -356,6 +658,7 @@ class CreateAgentDefinitionRequest(BaseModel):
     type: Optional[Union[str, None]] = Field(description="Agent type", default=None)
     description: Optional[Union[str, None]] = Field(description="Description of the agent", default=None)
     llm_model: Optional[Union[str, None]] = Field(description="LLM model to use", default=None)
+    llm_model_provider: Optional[Union[str, None]] = Field(description="LLM provider name (e.g. Anthropic, OpenAI)", default=None)
     fallback_models: Optional[Union[List[str], None]] = Field(description="List of fallback models", default=None)
     datasources: Optional[Union[List[str], None]] = Field(description="Datasource IDs the agent has access to", default=None)
     tools: Optional[Union[List["AgentToolDefinition"], None]] = Field(description="Tools configuration", default=None)
@@ -367,7 +670,18 @@ class CreateAgentDefinitionRequest(BaseModel):
     icon: Optional[Union[str, None]] = Field(description="UI icon identifier", default=None)
     execution_policy: Optional[Union["ExecutionPolicy", None]] = Field(description="Inline execution policy constraints (datasources, tools)", default=None)
     execution_policy_ids: Optional[Union[List[str], None]] = Field(description="IDs of stored ExecutionPolicies to compose", default=None)
+    system_tags: Optional[Union[List[str], None]] = Field(description="Meibel-managed tags for internal distinctions. Write-once at create; immutable afterward. Not editable via update.", default=None)
     additional_properties: Optional[Dict[str, Any]] = Field(default=None)
+
+
+class CreateAgentDeploymentRequest(BaseModel):
+    name: str = Field(description="1-63 lowercase letters, digits or hyphens; unique among the agent's deployments.")
+    version_id: str = Field(description="The version to run.")
+    description: Optional[Union[str, None]] = Field(default=None)
+    session_defaults: Optional[Union[Dict[str, Any], None]] = Field(description="max_iterations_per_user_message and/or message_wait_timeout_seconds for new sessions.", default=None)
+    execution_policy_ids: Optional[Union[List[str], None]] = Field(description="Stored policies composed into every session.", default=None)
+    execution_policy: Optional[Union[Dict[str, Any], None]] = Field(description="An inline policy composed into every session.", default=None)
+    change_note: Optional[Union[str, None]] = Field(default=None)
 
 
 class CreateAgentResponse(BaseModel):
@@ -375,6 +689,20 @@ class CreateAgentResponse(BaseModel):
     name: str
     display_name: str
     version: str
+    agent_id: Optional[Union[str, None]] = Field(description="The agent's permanent id, the same across all its versions (`id` is this version's id). Use it with the `/agents/id/{agent_id}` routes. Null for an agent saved before permanent ids.", default=None)
+
+
+class CreateAgentSessionRequest(BaseModel):
+    """Start a session. Name a deployment or a version, or neither: then the agent's system deployment
+runs, so an application's behaviour changes only when someone deploys."""
+    deployment: Optional[Union[str, None]] = Field(description="A deployment of the agent, by name.", default=None)
+    version: Optional[Union[str, None]] = Field(description="A version of the agent: its id, its number, or \"latest\" (the newest saved version).", default=None)
+    prompt: Optional[Union[str, None]] = Field(default=None)
+    initial_context: Optional[Union[Dict[str, Any], None]] = Field(default=None)
+    max_iterations_per_user_message: Optional[Union[int, None]] = Field(description="Defaults to the deployment's session default, else 20.", default=None)
+    message_wait_timeout_seconds: Optional[Union[int, None]] = Field(description="Defaults to the deployment's session default, else 3600.", default=None)
+    execution_policy_ids: Optional[Union[List[str], None]] = Field(description="IDs of stored ExecutionPolicies to compose into this session.", default=None)
+    execution_policy: Optional[Union["ExecutionPolicy", None]] = Field(description="Inline session-level access constraints, composed with the agent's and the deployment's.", default=None)
 
 
 class CreateArtifactSchemaResponse(BaseModel):
@@ -386,18 +714,39 @@ class CreateArtifactSchemaResponse(BaseModel):
 
 class CreateBatchDefinitionRequest(BaseModel):
     """Create a new BatchDefinition lineage."""
-    name: str = Field(description="Kebab-case label (non-unique within tenant)")
-    agent_id: str = Field(description="AgentDefinition ID; resolved + pinned at creation time")
+    name: str = Field(description="Free-form display label (non-unique within tenant)")
+    agent_id: Optional[Union[str, None]] = Field(description="AgentDefinition ID; resolved + pinned at creation time. Required for 'extract'/'transform'; not allowed for 'unified' (ARS creates the agents).", default=None)
     input_datasource_id: str = Field(description="Datasource holding the input Data Elements")
     filters: Optional[Union["BatchDefinitionFilters", None]] = Field(default=None)
     output_datasource_id: Optional[Union[str, None]] = Field(description="Pinned output sink. NULL = workflow auto-creates per execution.", default=None)
     user_message: Optional[Union[str, None]] = Field(default=None)
     concurrency: Optional[Union[int, None]] = Field(default=None)
     retry_limit: Optional[Union[int, None]] = Field(default=None)
-    recurrence_cron: Optional[Union[str, None]] = Field(description="Cron expression validated by croniter; not yet scheduled in DEL-1376.", default=None)
     description: Optional[Union[str, None]] = Field(default=None)
     execution_policy: Optional[Union["ExecutionPolicy", None]] = Field(description="Inline execution policy constraints (datasources, tools)", default=None)
     execution_policy_ids: Optional[Union[List[str], None]] = Field(description="IDs of stored ExecutionPolicies to compose", default=None)
+    mode: Optional[Union[str, None]] = Field(description="'extract': the agent's artifacts are written per item. 'transform': a transform tool writes the output file per item. 'unified': ARS creates an extract agent and a transform agent from `artifact_urn` (+ `guidance_prompt`), and each file goes to one of them by type.", default=None)
+    item_timeout_seconds: Optional[Union[int, None]] = Field(description="'extract' and 'transform' modes only: time limit for one attempt at the whole item, in seconds (60-21600). Null = worker default (24 hours). Unified definitions use attempt_timeout_seconds instead; item_timeout_seconds on a unified definition is a 422.", default=None)
+    attempt_timeout_seconds: Optional[Union[int, None]] = Field(description="Unified mode only. Time limit for one attempt of one unit: the whole file for a single-file item, one sheet for a workbook. The same limit applies to items and sheets, and each retry is a new attempt with its own limit. Default 86,400 s (1 day). Replaces item_timeout_seconds on unified definitions. In seconds (60-604800); null = the default.", default=None)
+    artifact_urn: Optional[Union[str, None]] = Field(description="Unified mode only (required): URN of the target artifact. The artifact describes ONE record. Each output file (one per input file) is a list of records: 0, 1 or N, always a list. If the artifact's top level is already an array, its `items` is used as the record and the create/update response carries a warning.", default=None)
+    guidance_prompt: Optional[Union[str, None]] = Field(description="Unified mode only (optional): extraction-specific instructions given to both agents.", default=None)
+    fail_item_on_no_records: Optional[Union[bool, None]] = Field(description="Unified mode only. Trigger: an item (input file) yields no usable records (the run was clean but produced zero records, or every field of every record is empty). When true (default): the item fails, with a fatal 'no_records_extracted' issue, or 'empty_input' when every sheet of the file is blank. When false: the item succeeds with an 'empty_output' / 'empty_input' warning. Omitted = true.", default=None)
+    fail_item_on_sub_item_no_records: Optional[Union[bool, None]] = Field(description="Unified mode only. Trigger: a non-blank sheet of a structured file yields no usable records. When true: the item fails with a fatal 'no_records_extracted' issue naming the sheet. When false (default): the item carries a per-sheet warning instead. Blank sheets never fail an item on their own. Omitted = false.", default=None)
+    fail_item_on_sub_item_error: Optional[Union[bool, None]] = Field(description="Unified mode only. Trigger: a sheet of a workbook fails (any 'process_failed' cause). When true (default, the behaviour before this setting existed): the item fails and the other sheets' outputs are removed. When false: the other sheets' outputs are kept and the item succeeds; the failed sheet is reported as a sheet-level error (code 'sub_item_failed', severity 'error', with the sheet name and its error message). If every sheet fails, the item fails either way. Omitted = true.", default=None)
+    fail_on_source_missing_required_values: Optional[Union[bool, None]] = Field(description="Unified mode only, and only for structured inputs (CSV, TSV, JSON, JSONL, XLSX, XLS, Parquet: the files that go to the transform agent). Trigger: a source row that the extraction treats as a record has no value in the source for one of the artifact's required fields. When true (default, the behaviour before this setting existed): the sheet or file holding that row fails (a failed sheet is then handled by fail_item_on_sub_item_error). When false: such rows are left out of the output and listed for review (an audit file next to the output and a 'source_missing_required_values' warning). A required value that is present in the source but missing from the output is always an error, whatever this setting. On unstructured inputs (PDFs and other files that go to the extract agent) a missing required value is always a failure; this setting does not apply to them. Omitted = true.", default=None)
+    skip_hidden_sub_items: Optional[Union[bool, None]] = Field(description="Unified mode only. Trigger: a workbook has hidden or very-hidden sheets. When true (default): those sheets are skipped (not transformed, no output file) and the item carries a 'hidden_sub_items_skipped' warning (category 'input', severity 'info') listing them. When false: hidden sheets are transformed like visible ones. Omitted = true.", default=None)
+    recurrence_cron: Optional[Union[str, None]] = Field(description="Scheduled batch definitions were removed.", default=None, exclude=True)
+
+    @model_validator(mode="after")
+    def _warn_removed_fields(self):
+        for name in ("recurrence_cron",):
+            if name in self.model_fields_set:
+                warnings.warn(
+                    f"{type(self).__name__}.{name} was removed from the API; it is ignored and not sent.",
+                    DeprecationWarning,
+                    stacklevel=2,
+                )
+        return self
 
 
 class CreateBatchDefinitionResponse(BaseModel):
@@ -406,6 +755,9 @@ class CreateBatchDefinitionResponse(BaseModel):
     catalog_urn: str
     name: str
     version: str
+    extract_agent_id: Optional[Union[str, None]] = Field(description="Unified mode: id of the extract agent version ARS created (handles unstructured files); null for other modes.", default=None)
+    transform_agent_id: Optional[Union[str, None]] = Field(description="Unified mode: id of the transform agent version ARS created (handles structured files); null for other modes.", default=None)
+    warnings: Optional[Union[List[str], None]] = Field(description="Non-blocking warnings about the definition. Any mode: concurrency is above the organization's batch concurrency limit (the batch will run at most that many items at once). Unified mode also: the output datasource is the input datasource, or the target artifact is already a list.", default=None)
 
 
 class CreateBatchExecutionRequest(BaseModel):
@@ -419,6 +771,7 @@ class CreateDatasourceRequest(BaseModel):
     description: Optional[str] = Field(description="What this datasource contains", default=None)
     connector: Optional[Union["ConnectorConfig", None]] = Field(description="Connection configuration — omit for file-upload datasources", default=None)
     metadata_config: Optional[Union["MetadataConfigRequest", None]] = Field(description="Optional metadata extraction config to apply after creation", default=None)
+    parse_priority: Optional[Union["ParsePriority", None]] = Field(description="Parse priority for this datasource's ingests. Defaults to 'standard'", default=None)
 
 
 class CreateExecutionPolicyRequest(BaseModel):
@@ -458,12 +811,20 @@ class DataElementResponse(BaseModel):
     metadata: Optional[Union[Dict[str, Any], None]] = Field(description="Arbitrary metadata key-value pairs", default=None)
     created_at: Optional[Union[str, None]] = Field(description="ISO 8601 creation timestamp", default=None)
     updated_at: Optional[Union[str, None]] = Field(description="ISO 8601 last-update timestamp", default=None)
+    path: Optional[Union[str, None]] = Field(description="Path of the file within the datasource", default=None)
+    size: Optional[Union[int, None]] = Field(description="Size of the file in bytes, as discovered in storage", default=None)
+    stage: Optional[Union[str, None]] = Field(description="The processing stage the file last reached: `discovery`, `parsing` or `ingestion`. An open set: new stages may be added, so treat an unknown value as a stage you do not track", default=None)
+    stage_status: Optional[Union[str, None]] = Field(description="How the file fared in that stage: `in_progress`, `complete`, `failed` or `partial`. An open set, like `stage`", default=None)
+    stage_reason: Optional[Union[str, None]] = Field(description="Why the stage failed or was partial, when it did", default=None)
+    is_stale: Optional[Union[bool, None]] = Field(description="True when the file changed in storage after it was last processed, so its content is out of date until the next ingest", default=None)
 
 
 class DataElementSearchRequest(BaseModel):
     """Body for searching data elements on a datasource."""
     regex_filter: Optional[Union[str, None]] = Field(description="Regex pattern to filter by name", default=None)
     media_type_filters: Optional[Union[List[str], None]] = Field(description="Filter by MIME types", default=None)
+    stage: Optional[Union[List[str], None]] = Field(description="Only files whose last stage is one of these: `discovery`, `parsing`, `ingestion`", default=None)
+    stage_status: Optional[Union[List[str], None]] = Field(description="Only files whose stage status is one of these: `in_progress`, `complete`, `failed`, `partial`. With `stage`, both must match: `stage=[parsing]` and `stage_status=[failed]` finds the files that failed to parse", default=None)
 
 
 class DatabaseConnector(BaseModel):
@@ -477,6 +838,7 @@ class DatabaseConnector(BaseModel):
 class DatasourceListResponse(BaseModel):
     """List of datasources visible to the caller."""
     datasources: List["DatasourceResponse"] = Field(description="Datasources in the caller's project")
+    next_cursor: Optional[Union[str, None]] = Field(description="Only when paging with `page_size` or `page_cursor`: pass to the next request as `page_cursor` to fetch the next page. Null when there are no more pages", default=None)
 
 
 class DatasourceResponse(BaseModel):
@@ -484,6 +846,7 @@ class DatasourceResponse(BaseModel):
     id: str = Field(description="Unique datasource ID")
     name: str = Field(description="Human-readable datasource name")
     description: str = Field(description="What this datasource contains")
+    parse_priority: Optional["ParsePriority"] = Field(description="Parse priority for this datasource's ingests", default=None)
     connector: "ConnectorSummary" = Field(description="Connection configuration (summary — infra details like buckets, roles, and hosts are not echoed back)")
     created_at: str = Field(description="ISO 8601 creation timestamp")
     updated_at: str = Field(description="ISO 8601 last-update timestamp")
@@ -579,16 +942,36 @@ class DownloadJobResponse(BaseModel):
     status_url: str = Field(description="Stream progress events from this SSE URL")
 
 
+class ExecuteBatchDefinitionRequest(BaseModel):
+    """Optional request body for executing a BatchDefinition with execution policy."""
+    execution_policy_ids: Optional[Union[List[str], None]] = Field(description="IDs of stored ExecutionPolicies to compose", default=None)
+    execution_policy: Optional[Union["ExecutionPolicy", None]] = Field(description="Inline execution policy (composed with stored policies if both provided)", default=None)
+    item_timeout_seconds: Optional[Union[int, None]] = Field(description="'extract' and 'transform' definitions only: per-run override of the definition's item_timeout_seconds (seconds, 60-21600). A 422 on a unified definition, which uses attempt_timeout_seconds.", default=None)
+
+
 class ExecuteBatchDefinitionResponse(BaseModel):
     """ExecuteBatchDefinitionResponse"""
     execution_id: str
     workflow_id: str
+    warnings: Optional[Union[List[str], None]] = Field(description="Non-blocking warnings about this run, e.g. the definition's concurrency is above the organization's batch concurrency limit, so the batch runs at most that many items at once (fewer while the organization's other batches are running).", default=None)
 
 
 class ExecutionPolicy(BaseModel):
-    """Session-level access constraints (hardrails) for data and tools.  Controls what data an agent session can access and what tools it can use. Constraints are enforced by the platform at runtime — the agent cannot bypass them.  Multiple policies can be composed: stored policies (by ID) and/or an inline policy are structurally merged. Overlapping datasource or tool entries are combined with ``$and`` (intersection semantics).  All filter fields use MongoDB-style constraint operators. Plain values are automatically normalized to ``{"$eq": value}``."""
+    """Session-level access constraints (hardrails) for data and tools.  Controls what data an agent session can access and what tools it can use. Constraints are enforced by the platform at runtime — the agent cannot bypass them.  The authored document has two sections, ``datasources`` and ``mcp_servers``. Every tool is addressed under whatever provides it: datasource tools under their datasource, everything else under its MCP server. There is no top-level ``tools`` section, and one is rejected rather than ignored: a policy written against the pre-0.5.6 shape must fail loudly instead of loading with no tool constraints.  Multiple policies can be composed: stored policies (by ID) and/or an inline policy are structurally merged. Overlapping datasource, server or tool entries are combined with ``$and`` (intersection semantics).  All filter fields use $-prefixed constraint operators. Plain values are automatically normalized to ``{"$eq": value}``."""
     datasources: Optional[Union[Dict[str, "DatasourceView"], None]] = Field(description="Per-datasource access controls, keyed by datasource_id. Each entry can disable the datasource entirely or apply TAG/RAG filters to restrict which data is accessible.", default=None)
-    tools: Optional[Union[Dict[str, "ToolConfig"], None]] = Field(description="Per-tool access controls, keyed by tool instance name. Each entry can disable the tool entirely or constrain its parameters to specific values or ranges.", default=None)
+    mcp_servers: Optional[Union[Dict[str, "McpServerConfig"], None]] = Field(description="Server-wide access controls for MCP tools, keyed by the spec entry name that provides them. The 'global' entry applies to every tool the server exposes, including tools discovered after the policy was written. Resolved into per-tool entries before enforcement.", default=None)
+    tools: Optional[Union[Dict[str, "ToolConfig"], None]] = Field(description="Per-tool access controls moved to mcp_servers.<server>.tools.", default=None, exclude=True)
+
+    @model_validator(mode="after")
+    def _warn_removed_fields(self):
+        for name in ("tools",):
+            if name in self.model_fields_set:
+                warnings.warn(
+                    f"{type(self).__name__}.{name} was removed from the API; it is ignored and not sent.",
+                    DeprecationWarning,
+                    stacklevel=2,
+                )
+        return self
 
 
 class ExecutionPolicyResponse(BaseModel):
@@ -601,6 +984,12 @@ class ExecutionPolicyResponse(BaseModel):
     execution_policy: "ExecutionPolicy"
     created_at: datetime
     updated_at: datetime
+
+
+class FailedFile(BaseModel):
+    """A file of an upload that was not stored."""
+    filename: str = Field(description="Name of the file as it was uploaded")
+    error: Optional[Union[str, None]] = Field(description="Why the file was not stored", default=None)
 
 
 class FieldSummary(BaseModel):
@@ -638,6 +1027,8 @@ class FileUploadSyncResponse(BaseModel):
     items: List["ContentItem"] = Field(description="Content items present on the datasource after the upload completes")
     continuation_token: Optional[Union[str, None]] = Field(description="Set when the listing is truncated — pass to GET /datasources/{id}/content to fetch the rest", default=None)
     ingest_url: Optional[Union[str, None]] = Field(description="URL to poll for ingest status. Only set when `trigger_ingest=true` was supplied", default=None)
+    upload_id: Optional[Union[str, None]] = Field(description="Identifier of this upload — read its per-file results again at GET /datasources/{id}/uploads/{upload_id}", default=None)
+    failed_files: Optional[Union[List["FailedFile"], None]] = Field(description="Files of this upload that were not stored, with the reason. Empty when every file was stored", default=None)
 
 
 class FilesSummaryResponse(BaseModel):
@@ -668,6 +1059,11 @@ class HttpValidationError(BaseModel):
     detail: Optional[List["ValidationError"]] = Field(default=None)
 
 
+class IncludeOption(str, Enum):
+    """Opt-in extras on `run` and `run/stream`."""
+    OUTPUTS = "outputs"
+
+
 class IngestCountsResponse(BaseModel):
     """File counts broken down by ingest method for the latest run."""
     rag: Optional[Union["IngestMethodCountsResponse", None]] = Field(description="Counts for the RAG ingest method", default=None)
@@ -689,8 +1085,57 @@ class IngestMethodSummary(BaseModel):
     processed_files: Optional[int] = Field(description="Files this method has finished processing", default=None)
     adds: Optional[int] = Field(description="Files added in this run", default=None)
     updates: Optional[int] = Field(description="Files re-processed because they changed", default=None)
-    errors: Optional[int] = Field(description="Files that errored during processing", default=None)
+    errors: Optional[int] = Field(description="Files that failed during processing. Failed files are counted against the method that indexes documents (`RAG`), since that is where the run reports them", default=None)
     warnings: Optional[int] = Field(description="Files that produced warnings during processing", default=None)
+
+
+class IngestRun(BaseModel):
+    """One ingest run of one method, from the datasource's ingest history."""
+    run_id: str = Field(description="Identifier of the run. List its files at GET /datasources/{id}/ingest-runs/{run_id}/files")
+    method: str = Field(description="Ingest method the run belongs to (e.g. `RAG`, `TAG`, `RefGraph`). One ingest of a datasource has a run for each method it uses")
+    started_at: Optional[Union[str, None]] = Field(description="ISO 8601 timestamp of the first file the run recorded", default=None)
+    completed_at: Optional[Union[str, None]] = Field(description="ISO 8601 timestamp of the last file the run recorded", default=None)
+    files: Optional[int] = Field(description="Files the run recorded", default=None)
+    added: Optional[int] = Field(description="Files the run added", default=None)
+    updated: Optional[int] = Field(description="Files the run re-processed because they changed", default=None)
+
+
+class IngestRunFailure(BaseModel):
+    """Why an ingest run stopped."""
+    stage: str = Field(description="The stage that failed, such as `discovery`, `documents` or `run`. An open set")
+    code: str = Field(description="A stable code for the failure, such as `stage_failed`")
+    message: str = Field(description="What went wrong, for a person to read")
+
+
+class IngestRunFile(BaseModel):
+    """A file an ingest run recorded."""
+    data_element_id: str = Field(description="ID of the data element")
+    name: Optional[Union[str, None]] = Field(description="Name of the data element, when it still exists", default=None)
+    path: Optional[Union[str, None]] = Field(description="Path of the data element, when it still exists", default=None)
+    operation: str = Field(description="What the run did with the file: `added` or `updated`. An open set")
+    method: str = Field(description="Ingest method that recorded the file")
+    ingested_at: str = Field(description="ISO 8601 timestamp when the run recorded the file")
+
+
+class IngestRunFilesResponse(BaseModel):
+    """The files one ingest run recorded."""
+    datasource_id: str = Field(description="ID of the datasource")
+    run_id: str = Field(description="Identifier of the run")
+    items: List["IngestRunFile"] = Field(description="Files the run recorded, newest first. Empty for a run this datasource does not have")
+
+
+class IngestRunListResponse(BaseModel):
+    """A datasource's ingest runs, newest first."""
+    items: List["IngestRun"] = Field(description="Page of ingest runs")
+    next_cursor: Optional[Union[str, None]] = Field(description="Pass to the next request as `cursor` to fetch the next page. Null when there are no more pages", default=None)
+    has_next: Optional[bool] = Field(description="True if more pages are available", default=None)
+
+
+class IngestRunSummary(BaseModel):
+    """File counts of a finished ingest run."""
+    processed: Optional[Union[int, None]] = Field(description="Files the run processed", default=None)
+    succeeded: Optional[Union[int, None]] = Field(description="Files the run processed successfully", default=None)
+    failed: Optional[Union[int, None]] = Field(description="Files the run failed to process. List them with GET /datasources/{id}/data-elements?stage_status=failed", default=None)
 
 
 class IngestStatus(str, Enum):
@@ -712,12 +1157,58 @@ class IngestStatusResponse(BaseModel):
     started_at: Optional[Union[str, None]] = Field(description="ISO 8601 timestamp when this run started", default=None)
     completed_at: Optional[Union[str, None]] = Field(description="ISO 8601 timestamp when this run finished — null while still running", default=None)
     methods: Optional[List["IngestMethodSummary"]] = Field(description="Per-method progress and counts for this run", default=None)
+    outcome: Optional[Union[str, None]] = Field(description="How the run ended, once it has: `succeeded`, `completed_with_errors` (it finished but some files or steps failed) or `failed` (it stopped). Null while it runs", default=None)
+    failure: Optional[Union["IngestRunFailure", None]] = Field(description="Why the run stopped, when `outcome` is `failed`", default=None)
+    summary: Optional[Union["IngestRunSummary", None]] = Field(description="Files the run processed, succeeded and failed, once it has finished", default=None)
+    queued: Optional[Union[bool, None]] = Field(description="True when more ingest work is waiting to run after this one, such as an upload that arrived while it ran", default=None)
+
+
+class IssueCategory(str, Enum):
+    """What kind of problem the issue is, for filtering."""
+    INPUT = "input"
+    EXTRACTION = "extraction"
+    OUTPUT = "output"
+    OUTPUT_QUALITY = "output_quality"
+    SCHEMA_MISMATCH = "schema_mismatch"
+    GROUNDING = "grounding"
+    CONFIGURATION = "configuration"
+    INFRASTRUCTURE = "infrastructure"
+    PROCESSING = "processing"
+
+
+class IssueCount(BaseModel):
+    """IssueCount"""
+    occurrences: int = Field(description="Issues of this kind, summed over their count.")
+    items: int = Field(description="Items (succeeded or failed) with at least one issue of this kind.")
+
+
+class IssueCounts(BaseModel):
+    """Execution totals over every item, succeeded and failed."""
+    by_severity: Optional[Union[Dict[str, "IssueCount"], None]] = Field(description="Per severity ('info', 'warning', 'error').", default=None)
+    by_category: Optional[Union[Dict[str, "IssueCount"], None]] = Field(description="Per category.", default=None)
+    by_code: Optional[Union[Dict[str, "IssueCount"], None]] = Field(description="Per issue code.", default=None)
+
+
+class IssueScope(BaseModel):
+    """Where the issue happened. Every field is optional."""
+    file: Optional[Union[str, None]] = Field(description="The input file (or output file) the issue is about.", default=None)
+    sheet: Optional[Union[str, None]] = Field(description="The workbook sheet the issue is about.", default=None)
+    rows: Optional[Union[List[int], None]] = Field(description="1-based row numbers in the source (sheet or file) the issue is about.", default=None)
+    artifact: Optional[Union[str, None]] = Field(description="The output artifact the issue is about.", default=None)
+
+
+class IssueSeverity(str, Enum):
+    """How bad the event is, whatever happened as a result. Fixed per code; a setting never changes it."""
+    INFO = "info"
+    WARNING = "warning"
+    ERROR = "error"
 
 
 class LegacyBatchExecutionParams(BaseModel):
     """LegacyBatchExecutionParams"""
     concurrency: Optional[Union[int, None]] = Field(default=None)
     retry_limit: Optional[Union[int, None]] = Field(default=None)
+    item_timeout_seconds: Optional[Union[int, None]] = Field(default=None)
 
 
 class LegacyBatchInputConfig(BaseModel):
@@ -731,6 +1222,7 @@ class LegacyBatchInputFilters(BaseModel):
     regex: Optional[Union[str, None]] = Field(default=None)
     media_types: Optional[Union[List[str], None]] = Field(default=None)
     element_ids: Optional[Union[List[str], None]] = Field(default=None)
+    exclude: Optional[Union[List[str], None]] = Field(description="Glob patterns of input files to skip, e.g. `[\"*.tmp\", \"__MACOSX/\"]`. Absent, null or `[]` = skip nothing; a list is used exactly as given. A pattern without `/` matches a file name (the last path segment) in any folder; a pattern ending in `/` (no other `/`) matches a folder name anywhere in the path, so everything under it is skipped. `*` matches any characters within one name, `?` exactly one; matching ignores case. Any other `/` (leading or in the middle) and `**` are rejected, as are empty patterns, control characters, patterns over 200 characters and more than 100 patterns. On update, a `filters` object without `exclude` (or with null) keeps the current list.", default=None)
     additional_properties: Optional[Dict[str, Any]] = Field(default=None)
 
 
@@ -749,6 +1241,14 @@ class LegacyBatchSpecJson(BaseModel):
     output: Optional[Union["LegacyBatchOutputConfig", None]] = Field(default=None)
     execution: Optional[Union["LegacyBatchExecutionParams", None]] = Field(default=None)
     additional_properties: Optional[Dict[str, Any]] = Field(default=None)
+
+
+class McpServerConfig(BaseModel):
+    """Server-wide access controls for one MCP spec entry.  A ``type: mcp`` spec entry expands at load time into one tool per tool discovered from the virtual server, and the catalog lives in the gateway rather than in any policy. Repeating a constraint per tool therefore cannot cover a tool the server adds later, which fails open. ``global`` applies to whatever the server exposes, including tools nobody has seen yet.  Keyed by the spec entry name in ``ExecutionPolicy.mcp_servers``, which is also the prefix on each instance's tool name.  ``tools`` holds per-tool entries keyed by the server's own tool name, unprefixed (``atlassian-search``, not ``atlassian__atlassian-search``), since the section already scopes them to this server. There is no top-level ``tools`` section on the policy: every tool is addressed under whatever provides it, so there is one place to look.  ``global`` composes with a per-tool entry the same way two policies do: ``$and`` on a shared parameter, union across parameters, ``disabled`` sticky. It can only narrow, never relax.  Constraints must be flat: a parameter name mapped to an operator spec. Document-level ``$and``/``$or``/``$not`` span parameters and cannot be expanded per tool without changing meaning on tools that lack one of them, so they are rejected. See ``validate_execution_policy``."""
+    global_: Optional[Union["ToolConfig", None]] = Field(alias="global", description="Constraints applied to every tool this server exposes, as if written on each one individually.", default=None)
+    tools: Optional[Union[Dict[str, "ToolConfig"], None]] = Field(description="Per-tool access controls, keyed by the tool's own name as the server reports it (unprefixed). Composed with 'global' via $and on a shared parameter.", default=None)
+
+    model_config = {"populate_by_name": True}
 
 
 class MeibelDocumentResult(BaseModel):
@@ -816,6 +1316,14 @@ class MoveDocumentsResponse(BaseModel):
     documents_count: int = Field(description="Number of documents submitted for move")
 
 
+class OutputRef(BaseModel):
+    """Which output. Today always a turn's answer (`kind: "answer"`, `name: "answer"`)."""
+    session_id: str
+    turn: int
+    kind: str = Field(description="`answer`. Outputs per tool result and per artifact come later.")
+    name: str
+
+
 class PaginationMeta(BaseModel):
     """Pagination metadata included in list responses."""
     total: int = Field(description="Total number of items matching the query")
@@ -854,8 +1362,47 @@ class PublishAgentDefinitionResponse(BaseModel):
 
 
 class RagConstraints(BaseModel):
-    """Constraints for RAG (vector search) queries within a datasource.  Controls which documents the agent can retrieve via vector search.  Filters use MongoDB-style constraint dicts. Plain values are automatically normalized to ``{"$eq": value}`` on construction.  Built-in fields:   - ``data_element.__id__``: scope by data element ID   - ``data_element.__name__``: scope by original filename  Custom indexed metadata fields (e.g., ``author``, ``document_type``) are also supported when configured on the datasource.  Supported operators:   - Comparison: ``$eq``, ``$ne``, ``$gt``, ``$gte``, ``$lt``, ``$lte``   - Set: ``$in``, ``$nin``   - Logical: ``$and``, ``$or``, ``$not``"""
-    filter: Optional[Union[Dict[str, Any], None]] = Field(description="Optional override for the tool's parameters schema", default=None)
+    """Constraints for RAG (vector search) queries within a datasource.  Controls which documents the agent can retrieve via vector search.  Filters use constraint dicts with $-prefixed operators. Plain values are automatically normalized to ``{"$eq": value}`` on construction.  Built-in fields:   - ``data_element.__id__``: scope by data element ID   - ``data_element.__name__``: scope by original filename  Custom indexed metadata fields (e.g., ``author``, ``document_type``) are also supported when configured on the datasource.  Supported operators:   - Comparison: ``$eq``, ``$ne``, ``$gt``, ``$gte``, ``$lt``, ``$lte``   - Set: ``$in``, ``$nin``   - Logical: ``$and``, ``$or``, ``$not``"""
+    filter: Optional[Union[Dict[str, Any], None]] = Field(description="max_iterations_per_user_message and/or message_wait_timeout_seconds", default=None)
+
+
+class RestoreAgentVersionRequest(BaseModel):
+    note: Optional[Union[str, None]] = Field(description="Why, recorded in the version history.", default=None)
+
+
+class RunItemBuckets(BaseModel):
+    """DEL-1903: where a finished run's files landed, each file in exactly one bucket (skipped files are left out). The dashboard's Runs tab rules (unified runs only)."""
+    clean: int = Field(description="Succeeded with no error or warning issue (info notes don't count)")
+    warnings_only: int = Field(description="Succeeded with at least one warning issue and no error issue")
+    finished_with_errors: int = Field(description="Succeeded with at least one error issue (any attempt), which a setting tolerated")
+    failed: int = Field(description="Failed")
+
+
+class RunOutput(BaseModel):
+    ref: "OutputRef"
+    text: str = Field(description="The answer; citations are marked `[n]`")
+    citations: Optional[List["Citation"]] = Field(description="In number order", default=None)
+    signal_id: str
+    turn: int
+    scores: "RunOutputScores"
+
+
+class RunOutputScores(BaseModel):
+    """Scores are never final when `run` returns: `pending` or `not_configured`. Read them later with
+`GET /sessions/{session_id}/outputs?signal_id=...`."""
+    state: str
+    covers: Optional[str] = Field(default=None)
+
+
+class RunResponseWithOutputs(BaseModel):
+    """The `run` reply. `outputs` is present only when the request asked for `include=outputs`."""
+    signal_id: str = Field(description="Unique ID for this message exchange")
+    response: "ChatResponse" = Field(description="The structured response")
+    assistant_response: str = Field(description="The assistant response in text-format")
+    tool_activity: Optional[Union[List["ToolActivity"], None]] = Field(description="Tool calls made during response generation", default=None)
+    thinking: Optional[Union[str, None]] = Field(description="LLM thinking/reasoning content", default=None)
+    token_usage: Optional[Union[Dict[str, int], None]] = Field(description="Token usage statistics", default=None)
+    outputs: Optional[Union[List["RunOutput"], None]] = Field(description="With `include=outputs` only", default=None)
 
 
 class ScoreSummary(BaseModel):
@@ -866,6 +1413,11 @@ class ScoreSummary(BaseModel):
     n_jobs_per_module: Optional[Union[Dict[str, int], None]] = Field(description="Number of completed scoring jobs per module.", default=None)
     job_ids: Optional[Union[List[str], None]] = Field(description="Job IDs matching the filters.", default=None)
     turns: Optional[Union[List["TurnSummary"], None]] = Field(description="Per-turn score breakdowns, ordered by turn number ascending with null-turn last.", default=None)
+
+
+class ScoreValue(BaseModel):
+    value: float
+    score_type: str = Field(description="`likert` (0-10) or `unit_float` (0-1)")
 
 
 class ScoringJobResponse(BaseModel):
@@ -903,6 +1455,18 @@ class SessionMessagesResponse(BaseModel):
     messages: List["SessionMessageItem"]
 
 
+class SessionOutput(BaseModel):
+    ref: "OutputRef"
+    text: str = Field(description="The answer; citations are marked `[n]`")
+    citations: Optional[List["Citation"]] = Field(description="In number order", default=None)
+
+
+class SessionOutputsResponse(BaseModel):
+    session_id: str
+    turns: List["SessionTurn"] = Field(description="Oldest first")
+    next_cursor: Optional[Union[str, None]] = Field(description="Pass as `cursor` for the next page; null on the last page", default=None)
+
+
 class SessionSummary(BaseModel):
     session_id: str
     status: str
@@ -913,15 +1477,54 @@ class SessionSummary(BaseModel):
     messages_count: Optional[int] = Field(default=None)
     token_usage: Optional[Union[Dict[str, Any], None]] = Field(default=None)
     result: Optional[List[Dict[str, Any]]] = Field(default=None)
+    agent_id: Optional[Union[str, None]] = Field(description="The agent's permanent id (use it with the `/agents/id/{agent_id}` routes). Null for a session of an agent saved before permanent ids.", default=None)
+    deployment_id: Optional[Union[str, None]] = Field(description="The deployment the session ran on; null when it ran on none.", default=None)
+    owner: Optional[Union[str, None]] = Field(description="The Meibel user id of whoever started the session; null when not recorded.", default=None)
+
+
+class SessionTurn(BaseModel):
+    turn: int = Field(description="The message's position in the session, from 1")
+    signal_id: Optional[Union[str, None]] = Field(description="The id `run` and `run/stream` return for the message", default=None)
+    status: str = Field(description="`running`, `completed`, `failed`, `input_required` or `unknown`")
+    question: str
+    asked_at: Optional[Union[str, None]] = Field(default=None)
+    answered_at: Optional[Union[str, None]] = Field(default=None)
+    error: Optional[Union[str, None]] = Field(description="Why the turn failed (`failed` only)", default=None)
+    outputs: Optional[List["SessionOutput"]] = Field(default=None)
+    scores: "TurnScores"
+
+
+class SetSystemDeploymentRequest(BaseModel):
+    version_id: str = Field(description="The version the system deployment runs from now on.")
+    change_note: Optional[Union[str, None]] = Field(default=None)
 
 
 class Source(BaseModel):
-    """A source/citation in the response."""
+    """A source/citation in the response.  Every field except ``title`` is optional so that completions produced by agent platform versions that do not emit the newer provenance fields (``datasource_id``, ``original_filename``, ``page_number``, ``section_headings``, ``tool_name``, and DEL-1848's ``chunk_id``, ``item_labels``, ``regions``, ``tables``) still validate."""
     title: str
     url: Optional[Union[str, None]] = Field(default=None)
     snippet: Optional[Union[str, None]] = Field(default=None)
     data_element_id: Optional[Union[str, None]] = Field(default=None)
+    datasource_id: Optional[Union[str, None]] = Field(default=None)
+    original_filename: Optional[Union[str, None]] = Field(default=None)
+    page_number: Optional[Union[int, None]] = Field(default=None)
+    section_headings: Optional[Union[List[str], None]] = Field(default=None)
     relevance_score: Optional[Union[float, int, None]] = Field(default=None)
+    tool_name: Optional[Union[str, None]] = Field(default=None)
+    chunk_id: Optional[Union[str, None]] = Field(default=None)
+    item_labels: Optional[Union[List[str], None]] = Field(default=None)
+    regions: Optional[Union[List["SourceRegion"], None]] = Field(default=None)
+    tables: Optional[Union[List[str], None]] = Field(default=None)
+
+
+class SourceRegion(BaseModel):
+    """One box of a cited chunk on a page, in Docling coordinates (PDF points).  Page coordinates only; never carries document text."""
+    page: int
+    l: Union[float, int]
+    t: Union[float, int]
+    r: Union[float, int]
+    b: Union[float, int]
+    coord_origin: Optional[Union[str, None]] = Field(default=None)
 
 
 class SubmitDeepTransformFromDocument(BaseModel):
@@ -987,8 +1590,8 @@ class TagColumnUpdateItem(BaseModel):
 
 
 class TagConstraints(BaseModel):
-    """Constraints for TAG (SQL/database) queries within a datasource.  Controls which tables and rows the agent can access, and which columns are redacted from query output.  Filters use MongoDB-style constraint dicts. Plain values are automatically normalized to ``{"$eq": value}`` on construction.  Supported operators:   - Comparison: ``$eq``, ``$ne``, ``$gt``, ``$gte``, ``$lt``, ``$lte``   - Set: ``$in``, ``$nin``   - Logical: ``$and``, ``$or``, ``$not``"""
-    filter: Optional[Union[Dict[str, Any], None]] = Field(description="Optional override for the tool's parameters schema", default=None)
+    """Constraints for TAG (SQL/database) queries within a datasource.  Controls which tables and rows the agent can access, and which columns are redacted from query output.  Filters use constraint dicts with $-prefixed operators. Plain values are automatically normalized to ``{"$eq": value}`` on construction.  Supported operators:   - Comparison: ``$eq``, ``$ne``, ``$gt``, ``$gte``, ``$lt``, ``$lte``   - Set: ``$in``, ``$nin``   - Logical: ``$and``, ``$or``, ``$not``"""
+    filter: Optional[Union[Dict[str, Any], None]] = Field(description="max_iterations_per_user_message and/or message_wait_timeout_seconds", default=None)
     hidden_columns: Optional[Union[Dict[str, List[str]], None]] = Field(description="Per-table column names to redact from query output. Keyed by table name; values are lists of column names. Columns remain usable in WHERE/JOIN — only the final result values are stripped.", default=None)
     hidden_tables: Optional[Union[List[str], None]] = Field(description="Table names whose columns are fully redacted from query output. Tables remain queryable in WHERE/JOIN — only SELECT output is stripped.", default=None)
 
@@ -1011,7 +1614,7 @@ class ToolActivity(BaseModel):
     tool_id: str
     tool_name: str
     arguments: Dict[str, Any]
-    result: Optional[Union[Dict[str, Any], None]] = Field(description="Optional override for the tool's parameters schema", default=None)
+    result: Optional[Union[Dict[str, Any], None]] = Field(description="max_iterations_per_user_message and/or message_wait_timeout_seconds", default=None)
     timestamp: str
 
 
@@ -1025,15 +1628,16 @@ class ToolActivityEntry(BaseModel):
 class ToolCallInfo(BaseModel):
     """ToolCallInfo"""
     tool_name: Union[str, None]
-    arguments: Union[Dict[str, Any], None] = Field(description="Optional override for the tool's parameters schema")
+    arguments: Union[Dict[str, Any], None] = Field(description="max_iterations_per_user_message and/or message_wait_timeout_seconds")
     sequence: Union[str, None]
     timestamp: Union[str, None]
 
 
 class ToolConfig(BaseModel):
-    """Access controls for a single tool instance.  Tools can be entirely disabled, or have their parameters constrained to specific values or ranges. Keyed by tool instance name in ``ExecutionPolicy.tools``.  Variable constraints use the same MongoDB-style operators as datasource filters. Plain values are automatically normalized to ``{"$eq": value}`` on construction. All constraints are:   1. Annotated in the tool's parameter schema (visible to the LLM)   2. Validated at execution time (enforced by the platform)  Supported operators:   - Comparison: ``$eq``, ``$ne``, ``$gt``, ``$gte``, ``$lt``, ``$lte``   - Set: ``$in``, ``$nin``   - Logical: ``$and``, ``$or``, ``$not``"""
+    """Access controls for a single tool instance.  Tools can be entirely disabled, gated behind human approval, or have their parameters constrained to specific values or ranges. Authored as ``McpServerConfig.global`` (applied to every tool the server exposes) or under ``McpServerConfig.tools`` keyed by the server's own tool name. After resolution the same shape sits in ``ExecutionPolicy.resolved_tools`` keyed by tool instance name, which is what enforcement reads.  Variable constraints use the same $-prefixed operators as datasource filters. Plain values are automatically normalized to ``{"$eq": value}`` on construction. All constraints are:   1. Annotated in the tool's parameter schema (visible to the LLM)   2. Validated at execution time (enforced by the platform)  Supported operators:   - Comparison: ``$eq``, ``$ne``, ``$gt``, ``$gte``, ``$lt``, ``$lte``   - Set: ``$in``, ``$nin``   - String: ``$contains``, ``$not_contains``, ``$starts_with``,     ``$ends_with``, ``$matches_regex``, ``$min_length``, ``$max_length``   - Presence: ``$exists``   - Logical: ``$and``, ``$or``, ``$not``"""
     disabled: Optional[Union[bool, None]] = Field(description="When true, the tool is removed from the agent's toolkit for this session. The agent will not be able to invoke it.", default=None)
-    variables: Optional[Union[Dict[str, Any], None]] = Field(description="Optional override for the tool's parameters schema", default=None)
+    require_approval: Optional[Union[bool, None]] = Field(description="When true, the tool cannot execute until a human approves the call. Sticky, like 'disabled': a policy can demand approval for a tool the agent spec did not gate, but can never waive approval the spec or another policy already requires. Leaving it unset keeps whatever the tool instance already specifies.", default=None)
+    variables: Optional[Union[Dict[str, Any], None]] = Field(description="max_iterations_per_user_message and/or message_wait_timeout_seconds", default=None)
 
 
 class ToolResultInfo(BaseModel):
@@ -1056,6 +1660,21 @@ class TriggerIngestResponse(BaseModel):
     datasource_id: str = Field(description="ID of the datasource ingest was triggered on")
 
 
+class TurnScoreJob(BaseModel):
+    job_id: Optional[Union[str, None]] = Field(default=None)
+    module: Optional[Union[str, None]] = Field(default=None)
+    status: Optional[Union[str, None]] = Field(description="`submitted`, `in_progress`, `completed`, `failed` or `not_run`", default=None)
+    score: Optional[Union["ScoreValue", None]] = Field(default=None)
+    explanation: Optional[Union[str, None]] = Field(default=None)
+
+
+class TurnScores(BaseModel):
+    """The turn's confidence-scoring jobs. They score every model step of the turn, not only the answer."""
+    state: str = Field(description="`not_configured` (the agent has no confidence scoring), `pending` (scores are still coming), `complete` (every job has ended; each keeps its own status) or `unavailable` (the scoring service did not answer; retry).")
+    covers: Optional[str] = Field(description="What the jobs score: `turn`", default=None)
+    jobs: Optional[List["TurnScoreJob"]] = Field(default=None)
+
+
 class TurnSummary(BaseModel):
     """Per-turn score aggregation."""
     turn: Optional[Union[int, None]] = Field(description="Agent turn number, or null for jobs without a turn assignment.", default=None)
@@ -1072,7 +1691,7 @@ class UpdateAgentArtifactRequest(BaseModel):
     type: Optional[Union["ArtifactType", None]] = Field(description="Artifact type", default=None)
     description: Optional[Union[str, None]] = Field(description="Description of the artifact", default=None)
     required: Optional[Union[bool, None]] = Field(description="Whether agent must produce this artifact", default=None)
-    schema_def: Optional[Union[Dict[str, Any], None]] = Field(description="Optional override for the tool's parameters schema", default=None)
+    schema_def: Optional[Union[Dict[str, Any], None]] = Field(description="max_iterations_per_user_message and/or message_wait_timeout_seconds", default=None)
     max_size_bytes: Optional[Union[int, None]] = Field(description="Maximum artifact size in bytes", default=None)
     storage_strategy: Optional[Union["ArtifactStorageStrategy", None]] = Field(description="Storage strategy", default=None)
 
@@ -1084,6 +1703,7 @@ class UpdateAgentDefinitionRequest(BaseModel):
     type: Optional[Union[str, None]] = Field(description="Agent type", default=None)
     description: Optional[Union[str, None]] = Field(description="Description of the agent", default=None)
     llm_model: Optional[Union[str, None]] = Field(description="LLM model to use", default=None)
+    llm_model_provider: Optional[Union[str, None]] = Field(description="LLM provider name (e.g. Anthropic, OpenAI)", default=None)
     fallback_models: Optional[Union[List[str], None]] = Field(description="List of fallback models", default=None)
     datasources: Optional[Union[List[str], None]] = Field(description="Datasource IDs the agent has access to", default=None)
     tools: Optional[Union[List["AgentToolDefinition"], None]] = Field(description="Tools configuration", default=None)
@@ -1104,6 +1724,18 @@ class UpdateAgentDefinitionResponse(BaseModel):
     version: str = Field(description="New version number")
 
 
+class UpdateAgentDeploymentRequest(BaseModel):
+    """Only the fields sent change. The system deployment cannot be renamed or disabled."""
+    name: Optional[Union[str, None]] = Field(default=None)
+    version_id: Optional[Union[str, None]] = Field(description="Repoint the deployment to this version.", default=None)
+    description: Optional[Union[str, None]] = Field(default=None)
+    session_defaults: Optional[Union[Dict[str, Any], None]] = Field(default=None)
+    execution_policy_ids: Optional[Union[List[str], None]] = Field(default=None)
+    execution_policy: Optional[Union[Dict[str, Any], None]] = Field(default=None)
+    enabled: Optional[Union[bool, None]] = Field(default=None)
+    change_note: Optional[Union[str, None]] = Field(default=None)
+
+
 class UpdateArtifactSchemaResponse(BaseModel):
     id: str
     version: str
@@ -1119,10 +1751,31 @@ class UpdateBatchDefinitionRequest(BaseModel):
     user_message: Optional[Union[str, None]] = Field(default=None)
     concurrency: Optional[Union[int, None]] = Field(default=None)
     retry_limit: Optional[Union[int, None]] = Field(default=None)
-    recurrence_cron: Optional[Union[str, None]] = Field(default=None)
     description: Optional[Union[str, None]] = Field(default=None)
     execution_policy: Optional[Union["ExecutionPolicy", None]] = Field(description="Inline execution policy constraints (datasources, tools)", default=None)
     execution_policy_ids: Optional[Union[List[str], None]] = Field(description="IDs of stored ExecutionPolicies to compose", default=None)
+    mode: Optional[Union[str, None]] = Field(description="If set, changes the batch mode between 'extract' and 'transform'. A definition can't be switched into or out of 'unified'.", default=None)
+    item_timeout_seconds: Optional[Union[int, None]] = Field(description="'extract' and 'transform' modes only: time limit for one attempt at the whole item, in seconds (60-21600). Null = worker default (24 hours). Unified definitions use attempt_timeout_seconds instead; item_timeout_seconds on a unified definition is a 422. Cannot be reset to null via update.", default=None)
+    attempt_timeout_seconds: Optional[Union[int, None]] = Field(description="Unified mode only. Time limit for one attempt of one unit: the whole file for a single-file item, one sheet for a workbook. The same limit applies to items and sheets, and each retry is a new attempt with its own limit. Default 86,400 s (1 day). Replaces item_timeout_seconds on unified definitions. In seconds (60-604800); null = the default. Omitted = keep the current value; cannot be reset to null via update.", default=None)
+    artifact_urn: Optional[Union[str, None]] = Field(description="Unified mode only: URN of a new target artifact; writes a new version of both agents. The artifact describes ONE record. Each output file (one per input file) is a list of records: 0, 1 or N, always a list. If the artifact's top level is already an array, its `items` is used as the record and the create/update response carries a warning.", default=None)
+    guidance_prompt: Optional[Union[str, None]] = Field(description="Unified mode only: new guidance; writes a new version of both agents. An empty string removes the guidance.", default=None)
+    fail_item_on_no_records: Optional[Union[bool, None]] = Field(description="Unified mode only. Trigger: an item (input file) yields no usable records (the run was clean but produced zero records, or every field of every record is empty). When true (default): the item fails, with a fatal 'no_records_extracted' issue, or 'empty_input' when every sheet of the file is blank. When false: the item succeeds with an 'empty_output' / 'empty_input' warning. Omitted = keep the current value.", default=None)
+    fail_item_on_sub_item_no_records: Optional[Union[bool, None]] = Field(description="Unified mode only. Trigger: a non-blank sheet of a structured file yields no usable records. When true: the item fails with a fatal 'no_records_extracted' issue naming the sheet. When false (default): the item carries a per-sheet warning instead. Blank sheets never fail an item on their own. Omitted = keep the current value.", default=None)
+    fail_item_on_sub_item_error: Optional[Union[bool, None]] = Field(description="Unified mode only. Trigger: a sheet of a workbook fails (any 'process_failed' cause). When true (default, the behaviour before this setting existed): the item fails and the other sheets' outputs are removed. When false: the other sheets' outputs are kept and the item succeeds; the failed sheet is reported as a sheet-level error (code 'sub_item_failed', severity 'error', with the sheet name and its error message). If every sheet fails, the item fails either way. Omitted = keep the current value.", default=None)
+    fail_on_source_missing_required_values: Optional[Union[bool, None]] = Field(description="Unified mode only, and only for structured inputs (CSV, TSV, JSON, JSONL, XLSX, XLS, Parquet: the files that go to the transform agent). Trigger: a source row that the extraction treats as a record has no value in the source for one of the artifact's required fields. When true (default, the behaviour before this setting existed): the sheet or file holding that row fails (a failed sheet is then handled by fail_item_on_sub_item_error). When false: such rows are left out of the output and listed for review (an audit file next to the output and a 'source_missing_required_values' warning). A required value that is present in the source but missing from the output is always an error, whatever this setting. On unstructured inputs (PDFs and other files that go to the extract agent) a missing required value is always a failure; this setting does not apply to them. Omitted = keep the current value.", default=None)
+    skip_hidden_sub_items: Optional[Union[bool, None]] = Field(description="Unified mode only. Trigger: a workbook has hidden or very-hidden sheets. When true (default): those sheets are skipped (not transformed, no output file) and the item carries a 'hidden_sub_items_skipped' warning (category 'input', severity 'info') listing them. When false: hidden sheets are transformed like visible ones. Omitted = keep the current value.", default=None)
+    recurrence_cron: Optional[Union[str, None]] = Field(description="Scheduled batch definitions were removed.", default=None, exclude=True)
+
+    @model_validator(mode="after")
+    def _warn_removed_fields(self):
+        for name in ("recurrence_cron",):
+            if name in self.model_fields_set:
+                warnings.warn(
+                    f"{type(self).__name__}.{name} was removed from the API; it is ignored and not sent.",
+                    DeprecationWarning,
+                    stacklevel=2,
+                )
+        return self
 
 
 class UpdateBatchDefinitionResponse(BaseModel):
@@ -1130,19 +1783,9 @@ class UpdateBatchDefinitionResponse(BaseModel):
     id: str
     catalog_urn: str
     version: str
-
-
-class UpdateBatchExecutionRequest(BaseModel):
-    """Runtime-only patch fields. Identity, definition link, and overrides are immutable."""
-    status: Optional[Union[str, None]] = Field(description="Execution status", default=None)
-    end_time: Optional[Union[datetime, None]] = Field(description="Execution end time", default=None)
-    total_items: Optional[Union[int, None]] = Field(description="Total items in batch", default=None)
-    succeeded: Optional[Union[int, None]] = Field(description="Number of succeeded items", default=None)
-    failed: Optional[Union[int, None]] = Field(description="Number of failed items", default=None)
-    output_datasource_id: Optional[Union[str, None]] = Field(description="Output datasource ID", default=None)
-    items: Optional[Union[List[Dict[str, Any]], None]] = Field(description="Per-item results", default=None)
-    error: Optional[Union[str, None]] = Field(description="Overall error message", default=None)
-    additional_properties: Optional[Dict[str, Any]] = Field(default=None)
+    extract_agent_id: Optional[Union[str, None]] = Field(description="Unified mode: id of the extract agent version the new definition pins (a new version only when artifact_urn or guidance_prompt changed); null for other modes.", default=None)
+    transform_agent_id: Optional[Union[str, None]] = Field(description="Unified mode: id of the transform agent version the new definition pins (a new version only when artifact_urn or guidance_prompt changed); null for other modes.", default=None)
+    warnings: Optional[Union[List[str], None]] = Field(description="Non-blocking warnings about the new definition. Any mode: concurrency is above the organization's batch concurrency limit (the batch will run at most that many items at once). Unified mode also: the output datasource is the input datasource, or the target artifact is already a list.", default=None)
 
 
 class UpdateExecutionPolicyRequest(BaseModel):
@@ -1160,6 +1803,48 @@ class UpdateTagColumnsRequest(BaseModel):
 class UpdateTagTablesRequest(BaseModel):
     """Bulk update of table descriptions on a datasource."""
     tables: List["TagTableUpdateItem"] = Field(description="One entry per table to update")
+
+
+class UploadFileResult(BaseModel):
+    """What happened to one file of an upload."""
+    filename: str = Field(description="Name of the file as it was uploaded")
+    status: str = Field(description="`pending`, `processing`, `completed` or `failed`. An open set")
+    error: Optional[Union[str, None]] = Field(description="Why the file was not stored, when it failed", default=None)
+    size: Optional[Union[int, None]] = Field(description="Size of the file in bytes", default=None)
+    completed_at: Optional[Union[str, None]] = Field(description="ISO 8601 timestamp when the file finished", default=None)
+
+
+class UploadHistoryResponse(BaseModel):
+    """A datasource's past uploads, newest first."""
+    datasource_id: str = Field(description="ID of the datasource")
+    items: List["UploadSummary"] = Field(description="Past uploads, newest first, up to `limit`")
+
+
+class UploadStatusResponse(BaseModel):
+    """An upload and the result of each of its files."""
+    upload_id: str = Field(description="Identifier of the upload")
+    datasource_id: str = Field(description="ID of the datasource the files were uploaded to")
+    status: str = Field(description="`pending`, `processing`, `completed`, `failed` or `cancelled`. An open set")
+    is_complete: Optional[bool] = Field(description="True once the upload has finished, whatever its outcome", default=None)
+    created_at: Optional[Union[str, None]] = Field(description="ISO 8601 timestamp when the upload started", default=None)
+    completed_at: Optional[Union[str, None]] = Field(description="ISO 8601 timestamp when the upload finished", default=None)
+    total_files: Optional[Union[int, None]] = Field(description="Files in the upload", default=None)
+    files_complete: Optional[Union[int, None]] = Field(description="Files of the upload that have been stored", default=None)
+    error: Optional[Union[str, None]] = Field(description="Why the upload as a whole failed, when it did", default=None)
+    files: Optional[List["UploadFileResult"]] = Field(description="Each file of the upload and its result", default=None)
+    failed_files: Optional[List["FailedFile"]] = Field(description="The files that were not stored, with the reason", default=None)
+
+
+class UploadSummary(BaseModel):
+    """One past upload to a datasource."""
+    upload_id: str = Field(description="Identifier of the upload — read its per-file results at GET /datasources/{id}/uploads/{upload_id}")
+    status: str = Field(description="`pending`, `processing`, `completed`, `failed` or `cancelled`. An open set")
+    created_at: Optional[Union[str, None]] = Field(description="ISO 8601 timestamp when the upload started", default=None)
+    completed_at: Optional[Union[str, None]] = Field(description="ISO 8601 timestamp when the upload finished", default=None)
+    total_files: Optional[Union[int, None]] = Field(description="Files in the upload", default=None)
+    processed_files: Optional[Union[int, None]] = Field(description="Files of the upload that were processed", default=None)
+    total_bytes: Optional[Union[int, None]] = Field(description="Total size of the upload in bytes", default=None)
+    error: Optional[Union[str, None]] = Field(description="Why the upload as a whole failed, when it did", default=None)
 
 
 class ValidationError(BaseModel):
@@ -1203,6 +1888,12 @@ class ToolResultEvent(BaseModel):
 
 class PartialResponseEvent(BaseModel):
     """A server-sent event containing an incremental response from the agent"""
+    event: str
+    data: str
+
+
+class PartialDeltaJsonEvent(BaseModel):
+    """A server-sent event carrying an incremental raw JSON string fragment of the agent's response. Concatenate `data.content` across events in sequence order to rebuild the full JSON payload (the same object delivered whole in the terminal completion event)."""
     event: str
     data: str
 
@@ -1484,6 +2175,12 @@ class DeleteDatasourceResponse(BaseModel):
     id: str = Field(description="ID of the datasource that was deleted")
 
 
+class ParsePriority(str, Enum):
+    """How urgently a datasource's files are parsed. Low priority yields to standard work."""
+    STANDARD = "standard"
+    LOW = "low"
+
+
 class UpdateDatasourceRequest(BaseModel):
     """Body for updating a datasource. Omit a field to leave it unchanged."""
     name: Optional[Union[str, None]] = Field(description="Updated datasource name", default=None)
@@ -1491,6 +2188,7 @@ class UpdateDatasourceRequest(BaseModel):
     connector: Optional[Union["ConnectorConfig", None]] = Field(description="Updated connection configuration", default=None)
     metadata_config: Optional[Union["MetadataConfigRequest", None]] = Field(description="Metadata extraction config — if changed, re-extraction triggers automatically", default=None)
     tables: Optional[Union[List["TableDescriptionUpdate"], None]] = Field(description="Table and column descriptions to update (structured datasources only)", default=None)
+    parse_priority: Optional[Union["ParsePriority", None]] = Field(description="Parse priority for this datasource's ingests — 'low' or 'standard'", default=None)
 
 
 class WebDomain(BaseModel):
@@ -1514,6 +2212,19 @@ class MetadataModelCatalogEntry(BaseModel):
     fields_: List["MetadataField"] = Field(alias="fields", description="Field definitions this model extracts")
 
     model_config = {"populate_by_name": True}
+
+
+class UpdateBatchExecutionRequest(BaseModel):
+    """Runtime-only patch fields. Removed from the API with updateExecutionById."""
+    status: Optional[Union[str, None]] = Field(description="Execution status", default=None)
+    end_time: Optional[Union[datetime, None]] = Field(description="Execution end time", default=None)
+    total_items: Optional[Union[int, None]] = Field(description="Total items in batch", default=None)
+    succeeded: Optional[Union[int, None]] = Field(description="Number of succeeded items", default=None)
+    failed: Optional[Union[int, None]] = Field(description="Number of failed items", default=None)
+    output_datasource_id: Optional[Union[str, None]] = Field(description="Output datasource ID", default=None)
+    items: Optional[Union[List[Dict[str, Any]], None]] = Field(description="Per-item results", default=None)
+    error: Optional[Union[str, None]] = Field(description="Overall error message", default=None)
+    additional_properties: Optional[Dict[str, Any]] = Field(default=None)
 
 
 class BodyUploadContent(BaseModel):
@@ -1561,14 +2272,26 @@ class BodySubmitDocumentTransform(BaseModel):
 
 
 # Update forward references
+AgentByIdResponse.model_rebuild()
+AgentDeployment.model_rebuild()
+AgentDeploymentChange.model_rebuild()
+AgentDeploymentHistoryResponse.model_rebuild()
+AgentDeploymentsResponse.model_rebuild()
 AgentDetailResponse.model_rebuild()
 AgentExecutionDetailsResponse.model_rebuild()
 AgentIdentityContext.model_rebuild()
 AgentListResponse.model_rebuild()
+AgentSession.model_rebuild()
+AgentSessionsResponse.model_rebuild()
 AgentSummary.model_rebuild()
 AgentToolDefinition.model_rebuild()
+AgentVersion.model_rebuild()
+AgentVersionChange.model_rebuild()
+AgentVersionDetailResponse.model_rebuild()
+AgentVersionHistoryResponse.model_rebuild()
 AgentVersionListResponse.model_rebuild()
 AgentVersionSummary.model_rebuild()
+AgentVersionsResponse.model_rebuild()
 Artifact.model_rebuild()
 ArtifactEntry.model_rebuild()
 ArtifactSchemaListResponse.model_rebuild()
@@ -1576,21 +2299,31 @@ ArtifactSchemaResponse.model_rebuild()
 ArtifactSchemaSummary.model_rebuild()
 BatchDefinitionFilters.model_rebuild()
 BatchDefinitionResponse.model_rebuild()
+BatchExecutionItemState.model_rebuild()
+BatchExecutionItemsPage.model_rebuild()
 BatchExecutionResponse.model_rebuild()
+BatchItemAttemptTime.model_rebuild()
+BatchItemIssue.model_rebuild()
 BatchItemResult.model_rebuild()
 BodySendChatMessageStream.model_rebuild()
+BodySendRun.model_rebuild()
+BodySendRunStream.model_rebuild()
 BoundingBox.model_rebuild()
 CallToAction.model_rebuild()
 ChatMessageRequest.model_rebuild()
 ChatMessageResponse.model_rebuild()
 ChatResponse.model_rebuild()
+Citation.model_rebuild()
+CitationRegion.model_rebuild()
 CloudStorageConnector.model_rebuild()
 CloudStorageConnectorSummary.model_rebuild()
 ConnectorConfig.model_rebuild()
 ConnectorSummary.model_rebuild()
 CreateAgentArtifactRequest.model_rebuild()
 CreateAgentDefinitionRequest.model_rebuild()
+CreateAgentDeploymentRequest.model_rebuild()
 CreateAgentResponse.model_rebuild()
+CreateAgentSessionRequest.model_rebuild()
 CreateArtifactSchemaResponse.model_rebuild()
 CreateBatchDefinitionRequest.model_rebuild()
 CreateBatchDefinitionResponse.model_rebuild()
@@ -1614,9 +2347,11 @@ DocumentElement.model_rebuild()
 DocumentStatus.model_rebuild()
 DownloadJobRequest.model_rebuild()
 DownloadJobResponse.model_rebuild()
+ExecuteBatchDefinitionRequest.model_rebuild()
 ExecuteBatchDefinitionResponse.model_rebuild()
 ExecutionPolicy.model_rebuild()
 ExecutionPolicyResponse.model_rebuild()
+FailedFile.model_rebuild()
 FieldSummary.model_rebuild()
 FileParseCompleteInfo.model_rebuild()
 FileParseEntry.model_rebuild()
@@ -1630,12 +2365,22 @@ HttpValidationError.model_rebuild()
 IngestCountsResponse.model_rebuild()
 IngestMethodCountsResponse.model_rebuild()
 IngestMethodSummary.model_rebuild()
+IngestRun.model_rebuild()
+IngestRunFailure.model_rebuild()
+IngestRunFile.model_rebuild()
+IngestRunFilesResponse.model_rebuild()
+IngestRunListResponse.model_rebuild()
+IngestRunSummary.model_rebuild()
 IngestStatusResponse.model_rebuild()
+IssueCount.model_rebuild()
+IssueCounts.model_rebuild()
+IssueScope.model_rebuild()
 LegacyBatchExecutionParams.model_rebuild()
 LegacyBatchInputConfig.model_rebuild()
 LegacyBatchInputFilters.model_rebuild()
 LegacyBatchOutputConfig.model_rebuild()
 LegacyBatchSpecJson.model_rebuild()
+McpServerConfig.model_rebuild()
 MeibelDocumentResult.model_rebuild()
 MessageEntry.model_rebuild()
 MetadataConfigRequest.model_rebuild()
@@ -1643,19 +2388,31 @@ MetadataConfigResponse.model_rebuild()
 MetadataField.model_rebuild()
 MoveDocumentsRequest.model_rebuild()
 MoveDocumentsResponse.model_rebuild()
+OutputRef.model_rebuild()
 PaginationMeta.model_rebuild()
 ParseDocumentResponse.model_rebuild()
 ProcessDocumentResponse.model_rebuild()
 PublishAgentDefinitionRequest.model_rebuild()
 PublishAgentDefinitionResponse.model_rebuild()
 RagConstraints.model_rebuild()
+RestoreAgentVersionRequest.model_rebuild()
+RunItemBuckets.model_rebuild()
+RunOutput.model_rebuild()
+RunOutputScores.model_rebuild()
+RunResponseWithOutputs.model_rebuild()
 ScoreSummary.model_rebuild()
+ScoreValue.model_rebuild()
 ScoringJobResponse.model_rebuild()
 SessionListResponse.model_rebuild()
 SessionMessageItem.model_rebuild()
 SessionMessagesResponse.model_rebuild()
+SessionOutput.model_rebuild()
+SessionOutputsResponse.model_rebuild()
 SessionSummary.model_rebuild()
+SessionTurn.model_rebuild()
+SetSystemDeploymentRequest.model_rebuild()
 Source.model_rebuild()
+SourceRegion.model_rebuild()
 SubmitDeepTransformFromDocument.model_rebuild()
 SubmitDeepTransformResponse.model_rebuild()
 SubmitDocumentTransformResponse.model_rebuild()
@@ -1675,17 +2432,23 @@ ToolConfig.model_rebuild()
 ToolResultInfo.model_rebuild()
 TransformDocumentResponse.model_rebuild()
 TriggerIngestResponse.model_rebuild()
+TurnScoreJob.model_rebuild()
+TurnScores.model_rebuild()
 TurnSummary.model_rebuild()
 UpdateAgentArtifactRequest.model_rebuild()
 UpdateAgentDefinitionRequest.model_rebuild()
 UpdateAgentDefinitionResponse.model_rebuild()
+UpdateAgentDeploymentRequest.model_rebuild()
 UpdateArtifactSchemaResponse.model_rebuild()
 UpdateBatchDefinitionRequest.model_rebuild()
 UpdateBatchDefinitionResponse.model_rebuild()
-UpdateBatchExecutionRequest.model_rebuild()
 UpdateExecutionPolicyRequest.model_rebuild()
 UpdateTagColumnsRequest.model_rebuild()
 UpdateTagTablesRequest.model_rebuild()
+UploadFileResult.model_rebuild()
+UploadHistoryResponse.model_rebuild()
+UploadStatusResponse.model_rebuild()
+UploadSummary.model_rebuild()
 ValidationError.model_rebuild()
 WebCrawlConnector.model_rebuild()
 ConnectedEvent.model_rebuild()
@@ -1693,6 +2456,7 @@ StatusEvent.model_rebuild()
 ToolCallEvent.model_rebuild()
 ToolResultEvent.model_rebuild()
 PartialResponseEvent.model_rebuild()
+PartialDeltaJsonEvent.model_rebuild()
 CompletionEvent.model_rebuild()
 ParseStructuredDocument.model_rebuild()
 ParseAffineFit.model_rebuild()
@@ -1719,6 +2483,7 @@ UpdateDatasourceRequest.model_rebuild()
 WebDomain.model_rebuild()
 ListMetadataModelCatalogResponse.model_rebuild()
 MetadataModelCatalogEntry.model_rebuild()
+UpdateBatchExecutionRequest.model_rebuild()
 BodyUploadContent.model_rebuild()
 BodyUploadAndListContent.model_rebuild()
 BodySubmitDeepTransform.model_rebuild()

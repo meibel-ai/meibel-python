@@ -9,8 +9,9 @@ from .._http import HttpClient, AsyncHttpClient
 from ..models import *
 from ..exceptions import raise_for_status
 from .._pagination import PaginatedIterator, AsyncPaginatedIterator
-from .._streaming import SSEIterator, AsyncSSEIterator
+from .._streaming import SSEIterator, AsyncSSEIterator, SSEEvent
 from typing import BinaryIO
+import warnings
 
 
 class AgentsSessionsResource:
@@ -21,13 +22,15 @@ class AgentsSessionsResource:
 
     def create_by_name(self, name: str, body: Optional[Union["CreateSessionRequest", None]] = None) -> "CreateSessionResponse":
         """
+        .. deprecated:: create_by_name() is deprecated. Use create_by_id() instead.
+
         Create Session By Name
+        
+        **Deprecated.** Use `POST /agents/id/{agent_id}/sessions` instead. See the migration guide: https://docs.meibel.ai/api-reference/guides/migrate-agents-permanent-id
         
         Start a session against the latest published version of an agent by name.
         
-        Resolves the current latest published version at runtime — callers do not
-        need to track a specific agent ID or version. Returns 404 if no published
-        version exists for the given agent name.
+        Resolves the current latest published version at runtime — callers do not need to track a specific agent ID or version. Returns 404 if no published version exists for the given agent name.
         
         Args:
             name: The name parameter
@@ -39,6 +42,7 @@ class AgentsSessionsResource:
         Raises:
             ApiError: If the request fails
         """
+        warnings.warn("create_by_name() is deprecated. Use create_by_id() instead.", DeprecationWarning, stacklevel=2)
         path = "/agents/name/{name}/sessions"
         path = path.replace("{name}", str(name))
         response = self._http.request("POST", path, json=body.model_dump(by_alias=True, exclude_unset=True) if body else None)
@@ -46,7 +50,13 @@ class AgentsSessionsResource:
 
     def list(self, agent_id: str, offset: Optional[int] = None, limit: Optional[int] = None, sort_by: Optional[str] = None, sort_order: Optional[str] = None, status: Optional[Union[str, None]] = None) -> PaginatedIterator["SessionSummary"]:
         """
+        .. deprecated:: list() is deprecated. Use list_agent_by_id() instead.
+
         List Sessions
+        
+        **Deprecated.** Use `GET /agents/id/{agent_id}/sessions` instead. See the migration guide: https://docs.meibel.ai/api-reference/guides/migrate-agents-permanent-id
+        
+        Sessions of one version (by version id).
         
         Args:
             agent_id: The agent_id parameter
@@ -62,6 +72,7 @@ class AgentsSessionsResource:
         Raises:
             ApiError: If the request fails
         """
+        warnings.warn("list() is deprecated. Use list_agent_by_id() instead.", DeprecationWarning, stacklevel=2)
         path = "/agents/{agent_id}/sessions"
         path = path.replace("{agent_id}", str(agent_id))
         params: Dict[str, Any] = {}
@@ -88,7 +99,13 @@ class AgentsSessionsResource:
 
     def create(self, agent_id: str, body: Optional[Union["CreateSessionRequest", None]] = None) -> "CreateSessionResponse":
         """
+        .. deprecated:: create() is deprecated. Use `POST /agents/id/{agent_id}/sessions with "version"` instead.
+
         Create Session
+        
+        **Deprecated.** Use `POST /agents/id/{agent_id}/sessions with "version"` instead. See the migration guide: https://docs.meibel.ai/api-reference/guides/migrate-agents-permanent-id
+        
+        Start a session on one version (by version id).
         
         Args:
             agent_id: The agent_id parameter
@@ -100,14 +117,86 @@ class AgentsSessionsResource:
         Raises:
             ApiError: If the request fails
         """
+        warnings.warn("create() is deprecated. Use `POST /agents/id/{agent_id}/sessions with \"version\"` instead.", DeprecationWarning, stacklevel=2)
         path = "/agents/{agent_id}/sessions"
+        path = path.replace("{agent_id}", str(agent_id))
+        response = self._http.request("POST", path, json=body.model_dump(by_alias=True, exclude_unset=True) if body else None)
+        return CreateSessionResponse.model_validate(response)
+
+    def list_agent_by_id(self, agent_id: str, where: Optional[Literal["all", "latest", "tests"]] = None, deployment: Optional[Union[str, None]] = None, since: Optional[Union[datetime, None]] = None, offset: Optional[int] = None, limit: Optional[int] = None, sort_by: Optional[str] = None, sort_order: Optional[str] = None) -> "AgentSessionsResponse":
+        """
+        List Agent Sessions By Id
+        
+        The agent's sessions across all its versions, newest first, with where each ran and who started it.
+        
+        Args:
+            agent_id: The agent's permanent id.
+            where: all; latest (sessions on no deployment); or tests (builder tests and Try)
+            deployment: Only sessions on this deployment, by name
+            since: Only sessions started at or after this time
+            offset: Number of items to skip
+            limit: Maximum number of items to return
+            sort_by: Field to sort by: start_time, status, last_message_at
+            sort_order: Sort order: asc or desc
+        
+        Returns:
+            Successful Response
+        
+        Raises:
+            ApiError: If the request fails
+        """
+        path = "/agents/id/{agent_id}/sessions"
+        path = path.replace("{agent_id}", str(agent_id))
+        params: Dict[str, Any] = {}
+        if where is not None:
+            params["where"] = where
+        if deployment is not None:
+            params["deployment"] = deployment
+        if since is not None:
+            params["since"] = since
+        if offset is not None:
+            params["offset"] = offset
+        if limit is not None:
+            params["limit"] = limit
+        if sort_by is not None:
+            params["sort_by"] = sort_by
+        if sort_order is not None:
+            params["sort_order"] = sort_order
+        response = self._http.request("GET", path, params=params)
+        return AgentSessionsResponse.model_validate(response)
+
+    def create_by_id(self, agent_id: str, body: Optional[Union["CreateAgentSessionRequest", None]] = None) -> "CreateSessionResponse":
+        """
+        Create Session By Id
+        
+        Start a session with the agent. With a `deployment`, that deployment runs; with a `version` (an
+        id, a number or "latest"), that version runs. With neither, the agent's system deployment runs:
+        an application's behaviour then changes only when someone deploys. An agent that was never
+        deployed has no system deployment, and the call is refused (409 `agent_not_deployed`); pass
+        `version: "latest"` to run the newest saved version.
+        
+        Args:
+            agent_id: The agent's permanent id.
+            body: Request body
+        
+        Returns:
+            Successful Response
+        
+        Raises:
+            ApiError: If the request fails
+        """
+        path = "/agents/id/{agent_id}/sessions"
         path = path.replace("{agent_id}", str(agent_id))
         response = self._http.request("POST", path, json=body.model_dump(by_alias=True, exclude_unset=True) if body else None)
         return CreateSessionResponse.model_validate(response)
 
     def send_chat_message(self, session_id: str, body: "ChatMessageRequest") -> "ChatMessageResponse":
         """
+        .. deprecated:: send_chat_message() is deprecated. Use send_run() instead.
+
         Send Chat Message
+        
+        DEPRECATED — use `POST /{session_id}/run`. Behavior is identical.
         
         Args:
             session_id: The session_id parameter
@@ -119,14 +208,68 @@ class AgentsSessionsResource:
         Raises:
             ApiError: If the request fails
         """
+        warnings.warn("send_chat_message() is deprecated. Use send_run() instead.", DeprecationWarning, stacklevel=2)
         path = "/sessions/{session_id}/chat"
         path = path.replace("{session_id}", str(session_id))
         response = self._http.request("POST", path, json=body.model_dump(by_alias=True, exclude_unset=True) if body else None)
         return ChatMessageResponse.model_validate(response)
 
-    def send_chat_message_stream(self, session_id: str, file: Optional[BinaryIO] = None, file_name: Optional[str] = None, user_message: Optional[Union[str, None]] = None, timeout_seconds: Optional[Union[int, None]] = None, include_thinking: Optional[Union[bool, None]] = None, include_tool_activity: Optional[Union[bool, None]] = None, files: Optional[Union[List[str], None]] = None) -> SSEIterator:
+    def send_run(self, session_id: str, files: Optional[BinaryIO] = None, files_name: Optional[str] = None, user_message: Optional[Union[str, None]] = None, timeout_seconds: Optional[Union[int, None]] = None, include_thinking: Optional[Union[bool, None]] = None, include_tool_activity: Optional[Union[bool, None]] = None, pages: Optional[Union[List[str], None]] = None, include: Optional[Union[List["IncludeOption"], None]] = None, *, file: Optional[BinaryIO] = None, file_name: Optional[str] = None) -> "RunResponseWithOutputs":
         """
+        Send a message with optional file attachments and wait for the complete agent run response
+        
+        Send a message (with optional file attachments) to the session and wait for the
+        complete structured response (synchronous). Replaces the deprecated
+        `POST /{session_id}/chat` and adds file-upload support (multipart/form-data).
+        
+        With `include=outputs` the reply also has `outputs`: the answer with every citation field,
+        its turn and its scores (always `pending` or `not_configured` here).
+        
+        Args:
+            session_id: The session_id parameter
+            body: Request body
+        
+        Returns:
+            Successful Response
+        
+        Raises:
+            ApiError: If the request fails
+        """
+        if file is not None:
+            warnings.warn("send_run(file=...) is deprecated; pass the upload as files=... instead.", DeprecationWarning, stacklevel=2)
+            if files is None:
+                files = file
+                files_name = files_name or file_name
+        if isinstance(files, (list, tuple)):
+            # Older SDKs took a list of names here; they never reached the server.
+            warnings.warn("send_run(files=[...]) with a list of names is deprecated and ignored; pass the file to upload as files=...", DeprecationWarning, stacklevel=2)
+            files = None
+        path = "/sessions/{session_id}/run"
+        path = path.replace("{session_id}", str(session_id))
+        form_fields: Dict[str, Any] = {}
+        if user_message is not None:
+            form_fields["user_message"] = user_message
+        if timeout_seconds is not None:
+            form_fields["timeout_seconds"] = timeout_seconds
+        if include_thinking is not None:
+            form_fields["include_thinking"] = include_thinking
+        if include_tool_activity is not None:
+            form_fields["include_tool_activity"] = include_tool_activity
+        if pages is not None:
+            form_fields["pages"] = pages
+        if include is not None:
+            form_fields["include"] = include
+        response = self._http.upload("POST", path, file=files, file_name=files_name or "file", field_name="files", form_fields=form_fields)
+        return RunResponseWithOutputs.model_validate(response)
+
+    def send_chat_message_stream(self, session_id: str, files: Optional[BinaryIO] = None, files_name: Optional[str] = None, user_message: Optional[Union[str, None]] = None, timeout_seconds: Optional[Union[int, None]] = None, include_thinking: Optional[Union[bool, None]] = None, include_tool_activity: Optional[Union[bool, None]] = None, _legacy_files: Optional[List[str]] = None, *, pages: Optional[Union[List[str], None]] = None, file: Optional[BinaryIO] = None, file_name: Optional[str] = None) -> SSEIterator[SSEEvent]:
+        """
+        .. deprecated:: send_chat_message_stream() is deprecated. Use send_run_stream() instead.
+
         Send a chat message with file attachments and stream the response via SSE
+        
+        DEPRECATED — streams accumulated chunks. Use `POST /{session_id}/run/stream`,
+        which streams incremental deltas by default. Behavior is unchanged from before.
         
         Args:
             session_id: The session_id parameter
@@ -138,23 +281,84 @@ class AgentsSessionsResource:
         Raises:
             ApiError: If the request fails
         """
+        warnings.warn("send_chat_message_stream() is deprecated. Use send_run_stream() instead.", DeprecationWarning, stacklevel=2)
+        if file is not None:
+            warnings.warn("send_chat_message_stream(file=...) is deprecated; pass the upload as files=... instead.", DeprecationWarning, stacklevel=2)
+            if files is None:
+                files = file
+                files_name = files_name or file_name
+        if isinstance(files, (list, tuple)):
+            # Older SDKs took a list of names here; they never reached the server.
+            warnings.warn("send_chat_message_stream(files=[...]) with a list of names is deprecated and ignored; pass the file to upload as files=...", DeprecationWarning, stacklevel=2)
+            files = None
+        if _legacy_files is not None:
+            warnings.warn("send_chat_message_stream(): the positional list of files names is deprecated and ignored; pass the file to upload as files=...", DeprecationWarning, stacklevel=2)
         path = "/sessions/{session_id}/chat/stream"
         path = path.replace("{session_id}", str(session_id))
-        form_fields = {}
+        form_fields: Dict[str, Any] = {}
         if user_message is not None:
-            form_fields["user_message"] = str(user_message)
+            form_fields["user_message"] = user_message
         if timeout_seconds is not None:
-            form_fields["timeout_seconds"] = str(timeout_seconds)
+            form_fields["timeout_seconds"] = timeout_seconds
         if include_thinking is not None:
-            form_fields["include_thinking"] = str(include_thinking)
+            form_fields["include_thinking"] = include_thinking
         if include_tool_activity is not None:
-            form_fields["include_tool_activity"] = str(include_tool_activity)
-        if files is not None:
-            form_fields["files"] = str(files)
+            form_fields["include_tool_activity"] = include_tool_activity
+        if pages is not None:
+            form_fields["pages"] = pages
+        return self._http.upload_stream("POST", path, file=files, file_name=files_name or "file", field_name="files", form_fields=form_fields)
+
+    def send_run_stream(self, session_id: str, files: Optional[BinaryIO] = None, files_name: Optional[str] = None, user_message: Optional[Union[str, None]] = None, timeout_seconds: Optional[Union[int, None]] = None, include_thinking: Optional[Union[bool, None]] = None, include_tool_activity: Optional[Union[bool, None]] = None, stream_deltas: Optional[bool] = None, _legacy_files: Optional[List[str]] = None, *, pages: Optional[Union[List[str], None]] = None, include: Optional[Union[List["IncludeOption"], None]] = None, file: Optional[BinaryIO] = None, file_name: Optional[str] = None) -> SSEIterator[SSEEvent]:
+        """
+        Send a message with file attachments and stream the agent run via SSE (incremental deltas)
+        
+        Stream the response as incremental deltas (partial chunks). `stream_deltas`
+        defaults to true and is overridable; pass false for accumulated chunks.
+        
+        With `include=outputs`, just before the final `completion` the stream sends one `citation`
+        event per citation (`{"output": {ref}, "citation": {...}}`, in number order) and then one
+        `output` event (`{"ref", "signal_id", "turn", "text", "citations": [n...], "scores"}`).
+        Every other event, and the `completion`, is unchanged.
+        
+        Args:
+            session_id: The session_id parameter
+            body: Request body
+        
+        Returns:
+            None
+        
+        Raises:
+            ApiError: If the request fails
+        """
         if file is not None:
-            return self._http.upload_stream("POST", path, file=file, file_name=file_name or "file", field_name="file", form_fields=form_fields)
-        else:
-            return self._http.stream("POST", path, data=form_fields)
+            warnings.warn("send_run_stream(file=...) is deprecated; pass the upload as files=... instead.", DeprecationWarning, stacklevel=2)
+            if files is None:
+                files = file
+                files_name = files_name or file_name
+        if isinstance(files, (list, tuple)):
+            # Older SDKs took a list of names here; they never reached the server.
+            warnings.warn("send_run_stream(files=[...]) with a list of names is deprecated and ignored; pass the file to upload as files=...", DeprecationWarning, stacklevel=2)
+            files = None
+        if _legacy_files is not None:
+            warnings.warn("send_run_stream(): the positional list of files names is deprecated and ignored; pass the file to upload as files=...", DeprecationWarning, stacklevel=2)
+        path = "/sessions/{session_id}/run/stream"
+        path = path.replace("{session_id}", str(session_id))
+        form_fields: Dict[str, Any] = {}
+        if user_message is not None:
+            form_fields["user_message"] = user_message
+        if timeout_seconds is not None:
+            form_fields["timeout_seconds"] = timeout_seconds
+        if include_thinking is not None:
+            form_fields["include_thinking"] = include_thinking
+        if include_tool_activity is not None:
+            form_fields["include_tool_activity"] = include_tool_activity
+        if stream_deltas is not None:
+            form_fields["stream_deltas"] = stream_deltas
+        if pages is not None:
+            form_fields["pages"] = pages
+        if include is not None:
+            form_fields["include"] = include
+        return self._http.upload_stream("POST", path, file=files, file_name=files_name or "file", field_name="files", form_fields=form_fields)
 
 
 class AsyncAgentsSessionsResource:
@@ -165,13 +369,15 @@ class AsyncAgentsSessionsResource:
 
     async def create_by_name(self, name: str, body: Optional[Union["CreateSessionRequest", None]] = None) -> "CreateSessionResponse":
         """
+        .. deprecated:: create_by_name() is deprecated. Use create_by_id() instead.
+
         Create Session By Name
+        
+        **Deprecated.** Use `POST /agents/id/{agent_id}/sessions` instead. See the migration guide: https://docs.meibel.ai/api-reference/guides/migrate-agents-permanent-id
         
         Start a session against the latest published version of an agent by name.
         
-        Resolves the current latest published version at runtime — callers do not
-        need to track a specific agent ID or version. Returns 404 if no published
-        version exists for the given agent name.
+        Resolves the current latest published version at runtime — callers do not need to track a specific agent ID or version. Returns 404 if no published version exists for the given agent name.
         
         Args:
             name: The name parameter
@@ -183,6 +389,7 @@ class AsyncAgentsSessionsResource:
         Raises:
             ApiError: If the request fails
         """
+        warnings.warn("create_by_name() is deprecated. Use create_by_id() instead.", DeprecationWarning, stacklevel=2)
         path = "/agents/name/{name}/sessions"
         path = path.replace("{name}", str(name))
         response = await self._http.request("POST", path, json=body.model_dump(by_alias=True, exclude_unset=True) if body else None)
@@ -190,7 +397,13 @@ class AsyncAgentsSessionsResource:
 
     async def list(self, agent_id: str, offset: Optional[int] = None, limit: Optional[int] = None, sort_by: Optional[str] = None, sort_order: Optional[str] = None, status: Optional[Union[str, None]] = None) -> AsyncPaginatedIterator["SessionSummary"]:
         """
+        .. deprecated:: list() is deprecated. Use list_agent_by_id() instead.
+
         List Sessions
+        
+        **Deprecated.** Use `GET /agents/id/{agent_id}/sessions` instead. See the migration guide: https://docs.meibel.ai/api-reference/guides/migrate-agents-permanent-id
+        
+        Sessions of one version (by version id).
         
         Args:
             agent_id: The agent_id parameter
@@ -206,6 +419,7 @@ class AsyncAgentsSessionsResource:
         Raises:
             ApiError: If the request fails
         """
+        warnings.warn("list() is deprecated. Use list_agent_by_id() instead.", DeprecationWarning, stacklevel=2)
         path = "/agents/{agent_id}/sessions"
         path = path.replace("{agent_id}", str(agent_id))
         params: Dict[str, Any] = {}
@@ -232,7 +446,13 @@ class AsyncAgentsSessionsResource:
 
     async def create(self, agent_id: str, body: Optional[Union["CreateSessionRequest", None]] = None) -> "CreateSessionResponse":
         """
+        .. deprecated:: create() is deprecated. Use `POST /agents/id/{agent_id}/sessions with "version"` instead.
+
         Create Session
+        
+        **Deprecated.** Use `POST /agents/id/{agent_id}/sessions with "version"` instead. See the migration guide: https://docs.meibel.ai/api-reference/guides/migrate-agents-permanent-id
+        
+        Start a session on one version (by version id).
         
         Args:
             agent_id: The agent_id parameter
@@ -244,14 +464,86 @@ class AsyncAgentsSessionsResource:
         Raises:
             ApiError: If the request fails
         """
+        warnings.warn("create() is deprecated. Use `POST /agents/id/{agent_id}/sessions with \"version\"` instead.", DeprecationWarning, stacklevel=2)
         path = "/agents/{agent_id}/sessions"
+        path = path.replace("{agent_id}", str(agent_id))
+        response = await self._http.request("POST", path, json=body.model_dump(by_alias=True, exclude_unset=True) if body else None)
+        return CreateSessionResponse.model_validate(response)
+
+    async def list_agent_by_id(self, agent_id: str, where: Optional[Literal["all", "latest", "tests"]] = None, deployment: Optional[Union[str, None]] = None, since: Optional[Union[datetime, None]] = None, offset: Optional[int] = None, limit: Optional[int] = None, sort_by: Optional[str] = None, sort_order: Optional[str] = None) -> "AgentSessionsResponse":
+        """
+        List Agent Sessions By Id
+        
+        The agent's sessions across all its versions, newest first, with where each ran and who started it.
+        
+        Args:
+            agent_id: The agent's permanent id.
+            where: all; latest (sessions on no deployment); or tests (builder tests and Try)
+            deployment: Only sessions on this deployment, by name
+            since: Only sessions started at or after this time
+            offset: Number of items to skip
+            limit: Maximum number of items to return
+            sort_by: Field to sort by: start_time, status, last_message_at
+            sort_order: Sort order: asc or desc
+        
+        Returns:
+            Successful Response
+        
+        Raises:
+            ApiError: If the request fails
+        """
+        path = "/agents/id/{agent_id}/sessions"
+        path = path.replace("{agent_id}", str(agent_id))
+        params: Dict[str, Any] = {}
+        if where is not None:
+            params["where"] = where
+        if deployment is not None:
+            params["deployment"] = deployment
+        if since is not None:
+            params["since"] = since
+        if offset is not None:
+            params["offset"] = offset
+        if limit is not None:
+            params["limit"] = limit
+        if sort_by is not None:
+            params["sort_by"] = sort_by
+        if sort_order is not None:
+            params["sort_order"] = sort_order
+        response = await self._http.request("GET", path, params=params)
+        return AgentSessionsResponse.model_validate(response)
+
+    async def create_by_id(self, agent_id: str, body: Optional[Union["CreateAgentSessionRequest", None]] = None) -> "CreateSessionResponse":
+        """
+        Create Session By Id
+        
+        Start a session with the agent. With a `deployment`, that deployment runs; with a `version` (an
+        id, a number or "latest"), that version runs. With neither, the agent's system deployment runs:
+        an application's behaviour then changes only when someone deploys. An agent that was never
+        deployed has no system deployment, and the call is refused (409 `agent_not_deployed`); pass
+        `version: "latest"` to run the newest saved version.
+        
+        Args:
+            agent_id: The agent's permanent id.
+            body: Request body
+        
+        Returns:
+            Successful Response
+        
+        Raises:
+            ApiError: If the request fails
+        """
+        path = "/agents/id/{agent_id}/sessions"
         path = path.replace("{agent_id}", str(agent_id))
         response = await self._http.request("POST", path, json=body.model_dump(by_alias=True, exclude_unset=True) if body else None)
         return CreateSessionResponse.model_validate(response)
 
     async def send_chat_message(self, session_id: str, body: "ChatMessageRequest") -> "ChatMessageResponse":
         """
+        .. deprecated:: send_chat_message() is deprecated. Use send_run() instead.
+
         Send Chat Message
+        
+        DEPRECATED — use `POST /{session_id}/run`. Behavior is identical.
         
         Args:
             session_id: The session_id parameter
@@ -263,14 +555,68 @@ class AsyncAgentsSessionsResource:
         Raises:
             ApiError: If the request fails
         """
+        warnings.warn("send_chat_message() is deprecated. Use send_run() instead.", DeprecationWarning, stacklevel=2)
         path = "/sessions/{session_id}/chat"
         path = path.replace("{session_id}", str(session_id))
         response = await self._http.request("POST", path, json=body.model_dump(by_alias=True, exclude_unset=True) if body else None)
         return ChatMessageResponse.model_validate(response)
 
-    async def send_chat_message_stream(self, session_id: str, file: Optional[BinaryIO] = None, file_name: Optional[str] = None, user_message: Optional[Union[str, None]] = None, timeout_seconds: Optional[Union[int, None]] = None, include_thinking: Optional[Union[bool, None]] = None, include_tool_activity: Optional[Union[bool, None]] = None, files: Optional[Union[List[str], None]] = None) -> AsyncSSEIterator:
+    async def send_run(self, session_id: str, files: Optional[BinaryIO] = None, files_name: Optional[str] = None, user_message: Optional[Union[str, None]] = None, timeout_seconds: Optional[Union[int, None]] = None, include_thinking: Optional[Union[bool, None]] = None, include_tool_activity: Optional[Union[bool, None]] = None, pages: Optional[Union[List[str], None]] = None, include: Optional[Union[List["IncludeOption"], None]] = None, *, file: Optional[BinaryIO] = None, file_name: Optional[str] = None) -> "RunResponseWithOutputs":
         """
+        Send a message with optional file attachments and wait for the complete agent run response
+        
+        Send a message (with optional file attachments) to the session and wait for the
+        complete structured response (synchronous). Replaces the deprecated
+        `POST /{session_id}/chat` and adds file-upload support (multipart/form-data).
+        
+        With `include=outputs` the reply also has `outputs`: the answer with every citation field,
+        its turn and its scores (always `pending` or `not_configured` here).
+        
+        Args:
+            session_id: The session_id parameter
+            body: Request body
+        
+        Returns:
+            Successful Response
+        
+        Raises:
+            ApiError: If the request fails
+        """
+        if file is not None:
+            warnings.warn("send_run(file=...) is deprecated; pass the upload as files=... instead.", DeprecationWarning, stacklevel=2)
+            if files is None:
+                files = file
+                files_name = files_name or file_name
+        if isinstance(files, (list, tuple)):
+            # Older SDKs took a list of names here; they never reached the server.
+            warnings.warn("send_run(files=[...]) with a list of names is deprecated and ignored; pass the file to upload as files=...", DeprecationWarning, stacklevel=2)
+            files = None
+        path = "/sessions/{session_id}/run"
+        path = path.replace("{session_id}", str(session_id))
+        form_fields: Dict[str, Any] = {}
+        if user_message is not None:
+            form_fields["user_message"] = user_message
+        if timeout_seconds is not None:
+            form_fields["timeout_seconds"] = timeout_seconds
+        if include_thinking is not None:
+            form_fields["include_thinking"] = include_thinking
+        if include_tool_activity is not None:
+            form_fields["include_tool_activity"] = include_tool_activity
+        if pages is not None:
+            form_fields["pages"] = pages
+        if include is not None:
+            form_fields["include"] = include
+        response = await self._http.upload("POST", path, file=files, file_name=files_name or "file", field_name="files", form_fields=form_fields)
+        return RunResponseWithOutputs.model_validate(response)
+
+    async def send_chat_message_stream(self, session_id: str, files: Optional[BinaryIO] = None, files_name: Optional[str] = None, user_message: Optional[Union[str, None]] = None, timeout_seconds: Optional[Union[int, None]] = None, include_thinking: Optional[Union[bool, None]] = None, include_tool_activity: Optional[Union[bool, None]] = None, _legacy_files: Optional[List[str]] = None, *, pages: Optional[Union[List[str], None]] = None, file: Optional[BinaryIO] = None, file_name: Optional[str] = None) -> AsyncSSEIterator[SSEEvent]:
+        """
+        .. deprecated:: send_chat_message_stream() is deprecated. Use send_run_stream() instead.
+
         Send a chat message with file attachments and stream the response via SSE
+        
+        DEPRECATED — streams accumulated chunks. Use `POST /{session_id}/run/stream`,
+        which streams incremental deltas by default. Behavior is unchanged from before.
         
         Args:
             session_id: The session_id parameter
@@ -282,20 +628,81 @@ class AsyncAgentsSessionsResource:
         Raises:
             ApiError: If the request fails
         """
+        warnings.warn("send_chat_message_stream() is deprecated. Use send_run_stream() instead.", DeprecationWarning, stacklevel=2)
+        if file is not None:
+            warnings.warn("send_chat_message_stream(file=...) is deprecated; pass the upload as files=... instead.", DeprecationWarning, stacklevel=2)
+            if files is None:
+                files = file
+                files_name = files_name or file_name
+        if isinstance(files, (list, tuple)):
+            # Older SDKs took a list of names here; they never reached the server.
+            warnings.warn("send_chat_message_stream(files=[...]) with a list of names is deprecated and ignored; pass the file to upload as files=...", DeprecationWarning, stacklevel=2)
+            files = None
+        if _legacy_files is not None:
+            warnings.warn("send_chat_message_stream(): the positional list of files names is deprecated and ignored; pass the file to upload as files=...", DeprecationWarning, stacklevel=2)
         path = "/sessions/{session_id}/chat/stream"
         path = path.replace("{session_id}", str(session_id))
-        form_fields = {}
+        form_fields: Dict[str, Any] = {}
         if user_message is not None:
-            form_fields["user_message"] = str(user_message)
+            form_fields["user_message"] = user_message
         if timeout_seconds is not None:
-            form_fields["timeout_seconds"] = str(timeout_seconds)
+            form_fields["timeout_seconds"] = timeout_seconds
         if include_thinking is not None:
-            form_fields["include_thinking"] = str(include_thinking)
+            form_fields["include_thinking"] = include_thinking
         if include_tool_activity is not None:
-            form_fields["include_tool_activity"] = str(include_tool_activity)
-        if files is not None:
-            form_fields["files"] = str(files)
+            form_fields["include_tool_activity"] = include_tool_activity
+        if pages is not None:
+            form_fields["pages"] = pages
+        return await self._http.upload_stream("POST", path, file=files, file_name=files_name or "file", field_name="files", form_fields=form_fields)
+
+    async def send_run_stream(self, session_id: str, files: Optional[BinaryIO] = None, files_name: Optional[str] = None, user_message: Optional[Union[str, None]] = None, timeout_seconds: Optional[Union[int, None]] = None, include_thinking: Optional[Union[bool, None]] = None, include_tool_activity: Optional[Union[bool, None]] = None, stream_deltas: Optional[bool] = None, _legacy_files: Optional[List[str]] = None, *, pages: Optional[Union[List[str], None]] = None, include: Optional[Union[List["IncludeOption"], None]] = None, file: Optional[BinaryIO] = None, file_name: Optional[str] = None) -> AsyncSSEIterator[SSEEvent]:
+        """
+        Send a message with file attachments and stream the agent run via SSE (incremental deltas)
+        
+        Stream the response as incremental deltas (partial chunks). `stream_deltas`
+        defaults to true and is overridable; pass false for accumulated chunks.
+        
+        With `include=outputs`, just before the final `completion` the stream sends one `citation`
+        event per citation (`{"output": {ref}, "citation": {...}}`, in number order) and then one
+        `output` event (`{"ref", "signal_id", "turn", "text", "citations": [n...], "scores"}`).
+        Every other event, and the `completion`, is unchanged.
+        
+        Args:
+            session_id: The session_id parameter
+            body: Request body
+        
+        Returns:
+            None
+        
+        Raises:
+            ApiError: If the request fails
+        """
         if file is not None:
-            return await self._http.upload_stream("POST", path, file=file, file_name=file_name or "file", field_name="file", form_fields=form_fields)
-        else:
-            return await self._http.stream("POST", path, data=form_fields)
+            warnings.warn("send_run_stream(file=...) is deprecated; pass the upload as files=... instead.", DeprecationWarning, stacklevel=2)
+            if files is None:
+                files = file
+                files_name = files_name or file_name
+        if isinstance(files, (list, tuple)):
+            # Older SDKs took a list of names here; they never reached the server.
+            warnings.warn("send_run_stream(files=[...]) with a list of names is deprecated and ignored; pass the file to upload as files=...", DeprecationWarning, stacklevel=2)
+            files = None
+        if _legacy_files is not None:
+            warnings.warn("send_run_stream(): the positional list of files names is deprecated and ignored; pass the file to upload as files=...", DeprecationWarning, stacklevel=2)
+        path = "/sessions/{session_id}/run/stream"
+        path = path.replace("{session_id}", str(session_id))
+        form_fields: Dict[str, Any] = {}
+        if user_message is not None:
+            form_fields["user_message"] = user_message
+        if timeout_seconds is not None:
+            form_fields["timeout_seconds"] = timeout_seconds
+        if include_thinking is not None:
+            form_fields["include_thinking"] = include_thinking
+        if include_tool_activity is not None:
+            form_fields["include_tool_activity"] = include_tool_activity
+        if stream_deltas is not None:
+            form_fields["stream_deltas"] = stream_deltas
+        if pages is not None:
+            form_fields["pages"] = pages
+        if include is not None:
+            form_fields["include"] = include
+        return await self._http.upload_stream("POST", path, file=files, file_name=files_name or "file", field_name="files", form_fields=form_fields)

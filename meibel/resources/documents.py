@@ -9,7 +9,7 @@ from .._http import HttpClient, AsyncHttpClient
 from ..models import *
 from ..exceptions import raise_for_status
 from .._pagination import PaginatedIterator, AsyncPaginatedIterator
-from .._streaming import SSEIterator, AsyncSSEIterator
+from .._streaming import SSEIterator, AsyncSSEIterator, SSEEvent
 from typing import BinaryIO
 from pydantic import BaseModel
 from typing import Type
@@ -163,13 +163,14 @@ class DocumentsResource:
         response = self._http.request("GET", path)
         return response
 
-    def parse(self, file: BinaryIO, file_name: str) -> "ParseDocumentResponse":
+    def parse(self, file: BinaryIO, file_name: str, ingest: Optional[bool] = None) -> "ParseDocumentResponse":
         """
         Parse a document (async)
         
-        Upload a document for asynchronous parsing. Returns a job ID to track progress.
+        Upload a document for asynchronous parsing. Returns a job ID to track progress. The document is also added to the project's default datasource and ingested, unless ingest=false.
         
         Args:
+            ingest: Set to false to skip adding the document to the project's default datasource and ingesting it
             body: Request body
         
         Returns:
@@ -179,17 +180,21 @@ class DocumentsResource:
             ApiError: If the request fails
         """
         path = "/documents"
-        response = self._http.upload("POST", path, file=file, file_name=file_name, field_name="file")
+        params: Dict[str, Any] = {}
+        if ingest is not None:
+            params["ingest"] = ingest
+        response = self._http.upload("POST", path, file=file, file_name=file_name, field_name="file", params=params)
         return ParseDocumentResponse.model_validate(response)
 
-    def process(self, file: BinaryIO, file_name: str, format: Optional[str] = None) -> "ProcessDocumentResponse":
+    def process(self, file: BinaryIO, file_name: str, format: Optional[str] = None, ingest: Optional[bool] = None) -> "ProcessDocumentResponse":
         """
         Parse a document (sync)
         
-        Upload a document and block until parsing is complete. Returns the full parsed result.
+        Upload a document and block until parsing is complete. Returns the full parsed result. The document is also added to the project's default datasource and ingested, unless ingest=false.
         
         Args:
             format: Result format: markdown, annotated, docling, json
+            ingest: Set to false to skip adding the document to the project's default datasource and ingesting it
             body: Request body
         
         Returns:
@@ -202,6 +207,8 @@ class DocumentsResource:
         params: Dict[str, Any] = {}
         if format is not None:
             params["format"] = format
+        if ingest is not None:
+            params["ingest"] = ingest
         response = self._http.upload("POST", path, file=file, file_name=file_name, field_name="file", params=params)
         return ProcessDocumentResponse.model_validate(response)
 
@@ -289,7 +296,7 @@ class DocumentsResource:
         response = self._http.request("GET", path)
         return [DocumentChild.model_validate(item) for item in response]
 
-    def stream_trace(self, job_id: str) -> Iterator[Dict[str, Any]]:
+    def stream_trace(self, job_id: str) -> SSEIterator[SSEEvent]:
         """
         Stream document parsing trace
         
@@ -552,13 +559,14 @@ class AsyncDocumentsResource:
         response = await self._http.request("GET", path)
         return response
 
-    async def parse(self, file: BinaryIO, file_name: str) -> "ParseDocumentResponse":
+    async def parse(self, file: BinaryIO, file_name: str, ingest: Optional[bool] = None) -> "ParseDocumentResponse":
         """
         Parse a document (async)
         
-        Upload a document for asynchronous parsing. Returns a job ID to track progress.
+        Upload a document for asynchronous parsing. Returns a job ID to track progress. The document is also added to the project's default datasource and ingested, unless ingest=false.
         
         Args:
+            ingest: Set to false to skip adding the document to the project's default datasource and ingesting it
             body: Request body
         
         Returns:
@@ -568,17 +576,21 @@ class AsyncDocumentsResource:
             ApiError: If the request fails
         """
         path = "/documents"
-        response = await self._http.upload("POST", path, file=file, file_name=file_name, field_name="file")
+        params: Dict[str, Any] = {}
+        if ingest is not None:
+            params["ingest"] = ingest
+        response = await self._http.upload("POST", path, file=file, file_name=file_name, field_name="file", params=params)
         return ParseDocumentResponse.model_validate(response)
 
-    async def process(self, file: BinaryIO, file_name: str, format: Optional[str] = None) -> "ProcessDocumentResponse":
+    async def process(self, file: BinaryIO, file_name: str, format: Optional[str] = None, ingest: Optional[bool] = None) -> "ProcessDocumentResponse":
         """
         Parse a document (sync)
         
-        Upload a document and block until parsing is complete. Returns the full parsed result.
+        Upload a document and block until parsing is complete. Returns the full parsed result. The document is also added to the project's default datasource and ingested, unless ingest=false.
         
         Args:
             format: Result format: markdown, annotated, docling, json
+            ingest: Set to false to skip adding the document to the project's default datasource and ingesting it
             body: Request body
         
         Returns:
@@ -591,6 +603,8 @@ class AsyncDocumentsResource:
         params: Dict[str, Any] = {}
         if format is not None:
             params["format"] = format
+        if ingest is not None:
+            params["ingest"] = ingest
         response = await self._http.upload("POST", path, file=file, file_name=file_name, field_name="file", params=params)
         return ProcessDocumentResponse.model_validate(response)
 
@@ -678,7 +692,7 @@ class AsyncDocumentsResource:
         response = await self._http.request("GET", path)
         return [DocumentChild.model_validate(item) for item in response]
 
-    async def stream_trace(self, job_id: str) -> AsyncIterator[Dict[str, Any]]:
+    async def stream_trace(self, job_id: str) -> AsyncSSEIterator[SSEEvent]:
         """
         Stream document parsing trace
         

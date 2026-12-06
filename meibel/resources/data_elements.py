@@ -58,7 +58,27 @@ class DataElementsResource:
         response = self._http.request("PUT", path, json=body.model_dump(by_alias=True, exclude_unset=True) if body else None)
         return DataElementResponse.model_validate(response)
 
-    def list(self, datasource_id: str, cursor: Optional[Union[str, None]] = None, limit: Optional[int] = None) -> PaginatedIterator["DataElementResponse"]:
+    def delete(self, data_element_id: str, datasource_id: str) -> None:
+        """
+        Delete Data Element
+        
+        Args:
+            data_element_id: The data_element_id parameter
+            datasource_id: The datasource_id parameter
+        
+        Returns:
+            None
+        
+        Raises:
+            ApiError: If the request fails
+        """
+        path = "/datasources/{datasource_id}/data-elements/{data_element_id}"
+        path = path.replace("{data_element_id}", str(data_element_id))
+        path = path.replace("{datasource_id}", str(datasource_id))
+        response = self._http.request("DELETE", path)
+        return response
+
+    def list(self, datasource_id: str, cursor: Optional[Union[str, None]] = None, limit: Optional[int] = None, stage: Optional[Union[List[str], None]] = None, stage_status: Optional[Union[List[str], None]] = None) -> PaginatedIterator["DataElementResponse"]:
         """
         List Data Elements
         
@@ -66,6 +86,8 @@ class DataElementsResource:
             datasource_id: The datasource_id parameter
             cursor: Cursor for pagination
             limit: Maximum items to return
+            stage: Only files whose last stage is one of these: `discovery`, `parsing`, `ingestion`. Repeat the parameter for several
+            stage_status: Only files whose stage status is one of these: `in_progress`, `complete`, `failed`, `partial`. Repeat the parameter for several
         
         Returns:
             Successful Response
@@ -80,6 +102,10 @@ class DataElementsResource:
             params["cursor"] = cursor
         if limit is not None:
             params["limit"] = limit
+        if stage is not None:
+            params["stage"] = stage
+        if stage_status is not None:
+            params["stage_status"] = stage_status
         return PaginatedIterator(
             self._http,
             "GET",
@@ -165,7 +191,27 @@ class AsyncDataElementsResource:
         response = await self._http.request("PUT", path, json=body.model_dump(by_alias=True, exclude_unset=True) if body else None)
         return DataElementResponse.model_validate(response)
 
-    async def list(self, datasource_id: str, cursor: Optional[Union[str, None]] = None, limit: Optional[int] = None) -> AsyncPaginatedIterator["DataElementResponse"]:
+    async def delete(self, data_element_id: str, datasource_id: str) -> None:
+        """
+        Delete Data Element
+        
+        Args:
+            data_element_id: The data_element_id parameter
+            datasource_id: The datasource_id parameter
+        
+        Returns:
+            None
+        
+        Raises:
+            ApiError: If the request fails
+        """
+        path = "/datasources/{datasource_id}/data-elements/{data_element_id}"
+        path = path.replace("{data_element_id}", str(data_element_id))
+        path = path.replace("{datasource_id}", str(datasource_id))
+        response = await self._http.request("DELETE", path)
+        return response
+
+    async def list(self, datasource_id: str, cursor: Optional[Union[str, None]] = None, limit: Optional[int] = None, stage: Optional[Union[List[str], None]] = None, stage_status: Optional[Union[List[str], None]] = None) -> AsyncPaginatedIterator["DataElementResponse"]:
         """
         List Data Elements
         
@@ -173,6 +219,8 @@ class AsyncDataElementsResource:
             datasource_id: The datasource_id parameter
             cursor: Cursor for pagination
             limit: Maximum items to return
+            stage: Only files whose last stage is one of these: `discovery`, `parsing`, `ingestion`. Repeat the parameter for several
+            stage_status: Only files whose stage status is one of these: `in_progress`, `complete`, `failed`, `partial`. Repeat the parameter for several
         
         Returns:
             Successful Response
@@ -187,6 +235,10 @@ class AsyncDataElementsResource:
             params["cursor"] = cursor
         if limit is not None:
             params["limit"] = limit
+        if stage is not None:
+            params["stage"] = stage
+        if stage_status is not None:
+            params["stage_status"] = stage_status
         return AsyncPaginatedIterator(
             self._http,
             "GET",
