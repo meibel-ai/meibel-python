@@ -30,12 +30,12 @@ class IntegrationsResource:
         response = self._http.request("GET", path)
         return IntegrationListResponse.model_validate(response)
 
-    def get(self, integration_id: UUID, config_id: Optional[Union[UUID, None]] = None) -> "IntegrationResponse":
+    def get(self, integration_id: str, config_id: Optional[Union[str, None]] = None) -> "IntegrationResponse":
         """
         Get Integration
         
         Args:
-            integration_id: The integration_id parameter
+            integration_id: Integration id, from GET /integrations
             config_id: Return only this config instead of all of them
         
         Returns:
@@ -73,12 +73,12 @@ class AsyncIntegrationsResource:
         response = await self._http.request("GET", path)
         return IntegrationListResponse.model_validate(response)
 
-    async def get(self, integration_id: UUID, config_id: Optional[Union[UUID, None]] = None) -> "IntegrationResponse":
+    async def get(self, integration_id: str, config_id: Optional[Union[str, None]] = None) -> "IntegrationResponse":
         """
         Get Integration
         
         Args:
-            integration_id: The integration_id parameter
+            integration_id: Integration id, from GET /integrations
             config_id: Return only this config instead of all of them
         
         Returns:
