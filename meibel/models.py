@@ -232,6 +232,12 @@ class AgentVersionSummary(BaseModel):
     commit_message: Optional[Union[str, None]] = Field(default=None)
 
 
+class AllowedStream(BaseModel):
+    """A stream a config allows, and which of its columns are allowed."""
+    name: str = Field(description="Stream name")
+    columns: Optional[Union[List[str], str]] = Field(description="Allowed columns — '*' for all, or a list of column names", default=None)
+
+
 class Artifact(BaseModel):
     """A generated artifact/file from the chat agent."""
     artifact_id: str
@@ -585,21 +591,39 @@ class CloudStorageConnectorSummary(BaseModel):
     provider: Literal["s3", "gcs"] = Field(description="Cloud storage provider")
 
 
+class ConfigResponse(BaseModel):
+    """A named, reusable settings bundle under an integration."""
+    id: UUID = Field(description="Config id — pass as `config_id` when creating a datasource")
+    integration_id: UUID = Field(description="Integration this config belongs to")
+    name: str = Field(description="Label for this settings bundle")
+    description: Optional[Union[str, None]] = Field(description="What this config is for", default=None)
+    config: Optional[Dict[str, Any]] = Field(description="Non-secret settings", default=None)
+    streams: Optional[Union[List["AllowedStream"], None]] = Field(description="Streams allowed for datasources built on this config — null means unrestricted", default=None)
+    is_default: Optional[bool] = Field(description="Whether this is the integration's default config", default=None)
+    projects: Optional[List[str]] = Field(description="Projects granted access to this config — empty means org-wide", default=None)
+    created_at: Optional[Union[datetime, None]] = Field(default=None)
+    updated_at: Optional[Union[datetime, None]] = Field(default=None)
+
+
 class ConnectorConfig(BaseModel):
-    """Datasource connection configuration. Exactly one connector type must be set."""
-    type: Literal["database", "cloud_storage", "web_crawl"] = Field(description="Connector type — set the matching config object: 'database' → database, 'cloud_storage' → cloud_storage, 'web_crawl' → web_crawl")
-    database: Optional[Union["DatabaseConnector", None]] = Field(default=None)
-    cloud_storage: Optional[Union["CloudStorageConnector", None]] = Field(default=None)
-    web_crawl: Optional[Union["WebCrawlConnector", None]] = Field(default=None)
+    """Datasource connection configuration. Omit it entirely for a file-upload datasource.
+
+'integration' is the one type for every integration-backed source (databases, SaaS apps, web crawls and so on).
+Which connector it uses comes from the integration itself, so the set of sources is not fixed here.
+'cloud_storage' is the older direct bucket connection and takes no credentials."""
+    type: Literal["cloud_storage", "integration"] = Field(description="Connector type — 'integration' → set `integration` (the integration decides the source); 'cloud_storage' → set `cloud_storage`")
+    cloud_storage: Optional[Union["CloudStorageConnector", None]] = Field(description="Direct bucket connection without credentials — prefer an integration for private buckets", default=None)
+    integration: Optional[Union["IntegrationConnector", None]] = Field(default=None)
 
 
 class ConnectorSummary(BaseModel):
     """Public-facing connector summary returned on datasource reads. Strips infra details that
 customers configured on create and don't need echoed back (bucket names, IAM ARNs, regions,
 database hosts, etc.)."""
-    type: Literal["database", "cloud_storage", "web_crawl"] = Field(description="Connector type")
+    type: Literal["database", "cloud_storage", "web_crawl", "integration", "file_upload"] = Field(description="Connector type")
     cloud_storage: Optional[Union["CloudStorageConnectorSummary", None]] = Field(default=None)
     web_crawl: Optional[Union["WebCrawlConnector", None]] = Field(default=None)
+    integration: Optional[Union["IntegrationConnectorSummary", None]] = Field(default=None)
 
 
 class CreateAgentArtifactRequest(BaseModel):
@@ -777,14 +801,6 @@ class DataElementSearchRequest(BaseModel):
     media_type_filters: Optional[Union[List[str], None]] = Field(description="Filter by MIME types", default=None)
     stage: Optional[Union[List[str], None]] = Field(description="Only files whose last stage is one of these: `discovery`, `parsing`, `ingestion`", default=None)
     stage_status: Optional[Union[List[str], None]] = Field(description="Only files whose stage status is one of these: `in_progress`, `complete`, `failed`, `partial`. With `stage`, both must match: `stage=[parsing]` and `stage_status=[failed]` finds the files that failed to parse", default=None)
-
-
-class DatabaseConnector(BaseModel):
-    """Connect to a relational database."""
-    host: str = Field(description="Database host address")
-    port: int = Field(description="Database port")
-    database: str = Field(description="Database name")
-    schema_name: Optional[Union[str, None]] = Field(description="Schema name (defaults to public)", default=None)
 
 
 class DatasourceListResponse(BaseModel):
@@ -1113,6 +1129,40 @@ class IngestStatusResponse(BaseModel):
     failure: Optional[Union["IngestRunFailure", None]] = Field(description="Why the run stopped, when `outcome` is `failed`", default=None)
     summary: Optional[Union["IngestRunSummary", None]] = Field(description="Files the run processed, succeeded and failed, once it has finished", default=None)
     queued: Optional[Union[bool, None]] = Field(description="True when more ingest work is waiting to run after this one, such as an upload that arrived while it ran", default=None)
+
+
+class IntegrationConnector(BaseModel):
+    """Connect using an existing integration's saved credentials. Integrations are created in the Meibel app."""
+    integration_id: str = Field(description="Id of the integration to use, from GET /integrations")
+    config_id: Optional[Union[str, None]] = Field(description="Saved config to use as the base — omit to use the integration's default config", default=None)
+    config: Optional[Union[Dict[str, Any], None]] = Field(description="Partial override merged on top of the saved config", default=None)
+
+
+class IntegrationConnectorSummary(BaseModel):
+    """Public-facing summary of an integration-backed connector. Credentials are never included."""
+    connector_name: str = Field(description="Display name of the connector type this integration uses")
+    config: Optional[Dict[str, Any]] = Field(description="Non-credential config in effect for this datasource", default=None)
+
+
+class IntegrationListResponse(BaseModel):
+    """Every integration belonging to the calling customer."""
+    integrations: List["IntegrationResponse"]
+
+
+class IntegrationResponse(BaseModel):
+    """An integration. Never includes credentials."""
+    id: UUID = Field(description="Integration id — pass as `integration_id` when creating a datasource")
+    type_id: UUID = Field(description="Connector type id")
+    name: str = Field(description="Label for this integration")
+    description: Optional[Union[str, None]] = Field(description="What this integration is used for", default=None)
+    connector_name: Optional[Union[str, None]] = Field(description="Display name of the connector this integration uses. Null if its connector type is unavailable", default=None)
+    group: Optional[Union[str, None]] = Field(description="Category of the connector (Database, API, File Storage, Web, Destination, MCP). Null if its connector type is unavailable", default=None)
+    can_back_datasource: bool = Field(description="Whether a datasource can be created on this integration. False for MCP and destination connectors")
+    sync_status: Optional[Union[str, None]] = Field(description="Connection state, e.g. active, needs_reconnect, pending_authorization. Reconnect in the Meibel app before creating a datasource on one that needs it", default=None)
+    config_id: Optional[Union[UUID, None]] = Field(description="Id of the integration's default config, created with the integration. Used when a datasource is created without a `config_id`", default=None)
+    configs: Optional[List["ConfigResponse"]] = Field(description="This integration's configs, limited to those visible to the request's project. Pick one for `config_id` when creating a datasource", default=None)
+    created_at: Optional[Union[datetime, None]] = Field(default=None)
+    updated_at: Optional[Union[datetime, None]] = Field(default=None)
 
 
 class IssueCategory(str, Enum):
@@ -2235,6 +2285,7 @@ AgentVersionDetailResponse.model_rebuild()
 AgentVersionHistoryResponse.model_rebuild()
 AgentVersionListResponse.model_rebuild()
 AgentVersionSummary.model_rebuild()
+AllowedStream.model_rebuild()
 Artifact.model_rebuild()
 ArtifactEntry.model_rebuild()
 ArtifactSchemaListResponse.model_rebuild()
@@ -2260,6 +2311,7 @@ Citation.model_rebuild()
 CitationRegion.model_rebuild()
 CloudStorageConnector.model_rebuild()
 CloudStorageConnectorSummary.model_rebuild()
+ConfigResponse.model_rebuild()
 ConnectorConfig.model_rebuild()
 ConnectorSummary.model_rebuild()
 CreateAgentArtifactRequest.model_rebuild()
@@ -2277,7 +2329,6 @@ CreateSessionResponse.model_rebuild()
 DataElementListResponse.model_rebuild()
 DataElementResponse.model_rebuild()
 DataElementSearchRequest.model_rebuild()
-DatabaseConnector.model_rebuild()
 DatasourceListResponse.model_rebuild()
 DatasourceResponse.model_rebuild()
 DatasourceView.model_rebuild()
@@ -2314,6 +2365,10 @@ IngestRunFilesResponse.model_rebuild()
 IngestRunListResponse.model_rebuild()
 IngestRunSummary.model_rebuild()
 IngestStatusResponse.model_rebuild()
+IntegrationConnector.model_rebuild()
+IntegrationConnectorSummary.model_rebuild()
+IntegrationListResponse.model_rebuild()
+IntegrationResponse.model_rebuild()
 IssueCount.model_rebuild()
 IssueCounts.model_rebuild()
 IssueScope.model_rebuild()

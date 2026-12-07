@@ -36,6 +36,8 @@ from .documents import DocumentsResource
 from .documents import AsyncDocumentsResource
 from .execution_policies import ExecutionPoliciesResource
 from .execution_policies import AsyncExecutionPoliciesResource
+from .integrations import IntegrationsResource
+from .integrations import AsyncIntegrationsResource
 from .metadata_model_catalog import MetadataModelCatalogResource
 from .metadata_model_catalog import AsyncMetadataModelCatalogResource
 from .sessions import SessionsResource
@@ -74,6 +76,8 @@ __all__ = [
     "AsyncDocumentsResource",
     "ExecutionPoliciesResource",
     "AsyncExecutionPoliciesResource",
+    "IntegrationsResource",
+    "AsyncIntegrationsResource",
     "MetadataModelCatalogResource",
     "AsyncMetadataModelCatalogResource",
     "SessionsResource",

@@ -22,6 +22,7 @@ from .resources.ingest import IngestResource, AsyncIngestResource
 from .resources.tables import TablesResource, AsyncTablesResource
 from .resources.documents import DocumentsResource, AsyncDocumentsResource
 from .resources.execution_policies import ExecutionPoliciesResource, AsyncExecutionPoliciesResource
+from .resources.integrations import IntegrationsResource, AsyncIntegrationsResource
 from .resources.metadata_model_catalog import MetadataModelCatalogResource, AsyncMetadataModelCatalogResource
 from .resources.sessions import SessionsResource, AsyncSessionsResource
 
@@ -54,6 +55,7 @@ class MeibelClient:
         self.datasources = DatasourcesResource(self._http)
         self.documents = DocumentsResource(self._http)
         self.execution_policies = ExecutionPoliciesResource(self._http)
+        self.integrations = IntegrationsResource(self._http)
         self.metadata_model_catalog = MetadataModelCatalogResource(self._http)
         self.sessions = SessionsResource(self._http)
         self.agents.deployments = DeploymentsResource(self._http)
@@ -105,6 +107,7 @@ class AsyncMeibelClient:
         self.datasources = AsyncDatasourcesResource(self._http)
         self.documents = AsyncDocumentsResource(self._http)
         self.execution_policies = AsyncExecutionPoliciesResource(self._http)
+        self.integrations = AsyncIntegrationsResource(self._http)
         self.metadata_model_catalog = AsyncMetadataModelCatalogResource(self._http)
         self.sessions = AsyncSessionsResource(self._http)
         self.agents.deployments = AsyncDeploymentsResource(self._http)
