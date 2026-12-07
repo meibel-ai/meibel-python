@@ -159,7 +159,7 @@ class AgentsResource:
 
     def publish(self, agent_id: str, body: "PublishAgentDefinitionRequest", override_draft: Optional[bool] = None) -> "PublishAgentDefinitionResponse":
         """
-        .. deprecated:: publish() is deprecated. Use create() instead.
+        .. deprecated:: publish() is deprecated. Use agents.deployments.create() instead.
 
         Publish Agent
         
@@ -180,7 +180,7 @@ class AgentsResource:
         Raises:
             ApiError: If the request fails
         """
-        warnings.warn("publish() is deprecated. Use create() instead.", DeprecationWarning, stacklevel=2)
+        warnings.warn("publish() is deprecated. Use agents.deployments.create() instead.", DeprecationWarning, stacklevel=2)
         path = "/agents/{agent_id}/publish"
         path = path.replace("{agent_id}", str(agent_id))
         params: Dict[str, Any] = {}
@@ -374,7 +374,7 @@ class AsyncAgentsResource:
 
     async def publish(self, agent_id: str, body: "PublishAgentDefinitionRequest", override_draft: Optional[bool] = None) -> "PublishAgentDefinitionResponse":
         """
-        .. deprecated:: publish() is deprecated. Use create() instead.
+        .. deprecated:: publish() is deprecated. Use agents.deployments.create() instead.
 
         Publish Agent
         
@@ -395,7 +395,7 @@ class AsyncAgentsResource:
         Raises:
             ApiError: If the request fails
         """
-        warnings.warn("publish() is deprecated. Use create() instead.", DeprecationWarning, stacklevel=2)
+        warnings.warn("publish() is deprecated. Use agents.deployments.create() instead.", DeprecationWarning, stacklevel=2)
         path = "/agents/{agent_id}/publish"
         path = path.replace("{agent_id}", str(agent_id))
         params: Dict[str, Any] = {}
