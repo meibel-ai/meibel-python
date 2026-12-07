@@ -593,8 +593,8 @@ class CloudStorageConnectorSummary(BaseModel):
 
 class ConfigResponse(BaseModel):
     """A named, reusable settings bundle under an integration."""
-    id: UUID = Field(description="Config id — pass as `config_id` when creating a datasource")
-    integration_id: UUID = Field(description="Integration this config belongs to")
+    id: str = Field(description="Config id — pass as `config_id` when creating a datasource")
+    integration_id: str = Field(description="Integration this config belongs to")
     name: str = Field(description="Label for this settings bundle")
     description: Optional[Union[str, None]] = Field(description="What this config is for", default=None)
     config: Optional[Dict[str, Any]] = Field(description="Non-secret settings", default=None)
@@ -1151,15 +1151,15 @@ class IntegrationListResponse(BaseModel):
 
 class IntegrationResponse(BaseModel):
     """An integration. Never includes credentials."""
-    id: UUID = Field(description="Integration id — pass as `integration_id` when creating a datasource")
-    type_id: UUID = Field(description="Connector type id")
+    id: str = Field(description="Integration id — pass as `integration_id` when creating a datasource")
+    type_id: str = Field(description="Connector type id")
     name: str = Field(description="Label for this integration")
     description: Optional[Union[str, None]] = Field(description="What this integration is used for", default=None)
     connector_name: Optional[Union[str, None]] = Field(description="Display name of the connector this integration uses. Null if its connector type is unavailable", default=None)
     group: Optional[Union[str, None]] = Field(description="Category of the connector (Database, API, File Storage, Web, Destination, MCP). Null if its connector type is unavailable", default=None)
     can_back_datasource: bool = Field(description="Whether a datasource can be created on this integration. False for MCP and destination connectors")
     sync_status: Optional[Union[str, None]] = Field(description="Connection state, e.g. active, needs_reconnect, pending_authorization. Reconnect in the Meibel app before creating a datasource on one that needs it", default=None)
-    config_id: Optional[Union[UUID, None]] = Field(description="Id of the integration's default config, created with the integration. Used when a datasource is created without a `config_id`", default=None)
+    config_id: Optional[Union[str, None]] = Field(description="Id of the integration's default config, created with the integration. Used when a datasource is created without a `config_id`", default=None)
     configs: Optional[List["ConfigResponse"]] = Field(description="This integration's configs, limited to those visible to the request's project. Pick one for `config_id` when creating a datasource", default=None)
     created_at: Optional[Union[datetime, None]] = Field(default=None)
     updated_at: Optional[Union[datetime, None]] = Field(default=None)
