@@ -16,26 +16,6 @@ class VersionsResource:
     def __init__(self, http: HttpClient):
         self._http = http
 
-    def list_agent_by_id(self, agent_id: str) -> "AgentVersionsResponse":
-        """
-        List Agent Versions By Id
-        
-        The agent's versions with their numbers, newest first.
-        
-        Args:
-            agent_id: The agent's permanent id.
-        
-        Returns:
-            Successful Response
-        
-        Raises:
-            ApiError: If the request fails
-        """
-        path = "/agents/id/{agent_id}/versions"
-        path = path.replace("{agent_id}", str(agent_id))
-        response = self._http.request("GET", path)
-        return AgentVersionsResponse.model_validate(response)
-
     def get_agent_history(self, agent_id: str) -> "AgentVersionHistoryResponse":
         """
         Get Agent Version History
@@ -43,7 +23,7 @@ class VersionsResource:
         The agent's change history, newest first: saves, restores and publishes, with who and why.
         
         Args:
-            agent_id: The agent's permanent id.
+            agent_id: The agent's permanent id (`agent_id` on the agent); a version id is not accepted here.
         
         Returns:
             Successful Response
@@ -51,7 +31,7 @@ class VersionsResource:
         Raises:
             ApiError: If the request fails
         """
-        path = "/agents/id/{agent_id}/versions/history"
+        path = "/agents/{agent_id}/versions/history"
         path = path.replace("{agent_id}", str(agent_id))
         response = self._http.request("GET", path)
         return AgentVersionHistoryResponse.model_validate(response)
@@ -63,7 +43,7 @@ class VersionsResource:
         One version of the agent, with its full configuration.
         
         Args:
-            agent_id: The agent's permanent id.
+            agent_id: The agent's permanent id (`agent_id` on the agent); a version id is not accepted here.
             version: A version of the agent: its id, its number, or "latest" (the newest saved version).
         
         Returns:
@@ -72,7 +52,7 @@ class VersionsResource:
         Raises:
             ApiError: If the request fails
         """
-        path = "/agents/id/{agent_id}/versions/{version}"
+        path = "/agents/{agent_id}/versions/{version}"
         path = path.replace("{agent_id}", str(agent_id))
         path = path.replace("{version}", str(version))
         response = self._http.request("GET", path)
@@ -86,7 +66,7 @@ class VersionsResource:
         and moves no deployment.
         
         Args:
-            agent_id: The agent's permanent id.
+            agent_id: The agent's permanent id (`agent_id` on the agent); a version id is not accepted here.
             version: A version of the agent: its id, its number, or "latest" (the newest saved version).
             body: Request body
         
@@ -96,7 +76,7 @@ class VersionsResource:
         Raises:
             ApiError: If the request fails
         """
-        path = "/agents/id/{agent_id}/versions/{version}/restore"
+        path = "/agents/{agent_id}/versions/{version}/restore"
         path = path.replace("{agent_id}", str(agent_id))
         path = path.replace("{version}", str(version))
         response = self._http.request("POST", path, json=body.model_dump(by_alias=True, exclude_unset=True) if body else None)
@@ -109,26 +89,6 @@ class AsyncVersionsResource:
     def __init__(self, http: AsyncHttpClient):
         self._http = http
 
-    async def list_agent_by_id(self, agent_id: str) -> "AgentVersionsResponse":
-        """
-        List Agent Versions By Id
-        
-        The agent's versions with their numbers, newest first.
-        
-        Args:
-            agent_id: The agent's permanent id.
-        
-        Returns:
-            Successful Response
-        
-        Raises:
-            ApiError: If the request fails
-        """
-        path = "/agents/id/{agent_id}/versions"
-        path = path.replace("{agent_id}", str(agent_id))
-        response = await self._http.request("GET", path)
-        return AgentVersionsResponse.model_validate(response)
-
     async def get_agent_history(self, agent_id: str) -> "AgentVersionHistoryResponse":
         """
         Get Agent Version History
@@ -136,7 +96,7 @@ class AsyncVersionsResource:
         The agent's change history, newest first: saves, restores and publishes, with who and why.
         
         Args:
-            agent_id: The agent's permanent id.
+            agent_id: The agent's permanent id (`agent_id` on the agent); a version id is not accepted here.
         
         Returns:
             Successful Response
@@ -144,7 +104,7 @@ class AsyncVersionsResource:
         Raises:
             ApiError: If the request fails
         """
-        path = "/agents/id/{agent_id}/versions/history"
+        path = "/agents/{agent_id}/versions/history"
         path = path.replace("{agent_id}", str(agent_id))
         response = await self._http.request("GET", path)
         return AgentVersionHistoryResponse.model_validate(response)
@@ -156,7 +116,7 @@ class AsyncVersionsResource:
         One version of the agent, with its full configuration.
         
         Args:
-            agent_id: The agent's permanent id.
+            agent_id: The agent's permanent id (`agent_id` on the agent); a version id is not accepted here.
             version: A version of the agent: its id, its number, or "latest" (the newest saved version).
         
         Returns:
@@ -165,7 +125,7 @@ class AsyncVersionsResource:
         Raises:
             ApiError: If the request fails
         """
-        path = "/agents/id/{agent_id}/versions/{version}"
+        path = "/agents/{agent_id}/versions/{version}"
         path = path.replace("{agent_id}", str(agent_id))
         path = path.replace("{version}", str(version))
         response = await self._http.request("GET", path)
@@ -179,7 +139,7 @@ class AsyncVersionsResource:
         and moves no deployment.
         
         Args:
-            agent_id: The agent's permanent id.
+            agent_id: The agent's permanent id (`agent_id` on the agent); a version id is not accepted here.
             version: A version of the agent: its id, its number, or "latest" (the newest saved version).
             body: Request body
         
@@ -189,7 +149,7 @@ class AsyncVersionsResource:
         Raises:
             ApiError: If the request fails
         """
-        path = "/agents/id/{agent_id}/versions/{version}/restore"
+        path = "/agents/{agent_id}/versions/{version}/restore"
         path = path.replace("{agent_id}", str(agent_id))
         path = path.replace("{version}", str(version))
         response = await self._http.request("POST", path, json=body.model_dump(by_alias=True, exclude_unset=True) if body else None)

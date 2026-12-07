@@ -14,13 +14,6 @@ import warnings
 from pydantic import model_validator
 
 
-class AgentByIdResponse(BaseModel):
-    agent_id: str = Field(description="The agent's permanent id.")
-    name: str = Field(description="The agent's name (slug).")
-    current_version_id: str = Field(description="The agent's current version: the newest saved one, or the one last restored.")
-    system_deployment_id: Optional[Union[str, None]] = Field(description="The agent's system deployment, which runs when a session names no deployment or version. Null when the agent was never deployed.", default=None)
-
-
 class AgentDeployment(BaseModel):
     id: str
     name: str = Field(description="Unique among the agent's deployments; how sessions and shares address it.")
@@ -85,8 +78,8 @@ class AgentDetailResponse(BaseModel):
     execution_policy_ids: Optional[Union[List[str], None]] = Field(default=None)
     last_execution_status: Optional[Union[str, None]] = Field(default=None)
     last_execution_time: Optional[Union[datetime, None]] = Field(default=None)
-    agent_id: Optional[Union[str, None]] = Field(description="The agent's permanent id, the same across all its versions (`id` is this version's id). Use it with the `/agents/id/{agent_id}` routes. Null for an agent saved before permanent ids.", default=None)
-    system_deployment_id: Optional[Union[str, None]] = Field(description="The agent's system deployment: what `POST /agents/id/{agent_id}/sessions` runs when it names no deployment or version. Null when the agent was never deployed.", default=None)
+    agent_id: Optional[Union[str, None]] = Field(description="The agent's permanent id, the same across all its versions (`id` is this version's id). Use it with the `/agents/{agent_id}` routes. Null for an agent saved before permanent ids.", default=None)
+    system_deployment_id: Optional[Union[str, None]] = Field(description="The agent's system deployment: what `POST /agents/{agent_id}/sessions` runs when it names no deployment or version. Null when the agent was never deployed.", default=None)
 
 
 class AgentExecutionDetailsResponse(BaseModel):
@@ -134,28 +127,6 @@ class AgentListResponse(BaseModel):
     limit: Optional[Union[int, None]] = Field(default=None)
 
 
-class AgentSession(BaseModel):
-    session_id: str
-    agent_id: Optional[Union[str, None]] = Field(description="The agent's permanent id.", default=None)
-    title: Optional[Union[str, None]] = Field(default=None)
-    status: str
-    version_name: Optional[Union[str, None]] = Field(description="The two-word name of the version the session ran.", default=None)
-    deployment_id: Optional[Union[str, None]] = Field(description="The deployment it ran on; null when none.", default=None)
-    deployment_name: Optional[Union[str, None]] = Field(description="Null when it ran on no deployment, or that deployment is gone.", default=None)
-    source: Optional[Union[str, None]] = Field(description="Where it started: api, new_session, builder_test, try, share, or null for older sessions.", default=None)
-    owner: Optional[Union[str, None]] = Field(description="The Meibel user id of whoever started it; null when not recorded.", default=None)
-    start_time: datetime
-    last_message_at: Optional[Union[datetime, None]] = Field(default=None)
-
-
-class AgentSessionsResponse(BaseModel):
-    data: List["AgentSession"]
-    total: int
-    offset: int
-    limit: Optional[Union[int, None]] = Field(default=None)
-    tests: int = Field(description="How many of the agent's sessions are tests (builder tests and Try).")
-
-
 class AgentSummary(BaseModel):
     id: str
     name: str
@@ -169,8 +140,8 @@ class AgentSummary(BaseModel):
     tags: Optional[List[str]] = Field(description="Agent tags, e.g. 'batch-agent' and 'batch-definition:<id>' on agents a unified batch definition created.", default=None)
     last_execution_status: Optional[Union[str, None]] = Field(default=None)
     last_execution_time: Optional[Union[datetime, None]] = Field(default=None)
-    agent_id: Optional[Union[str, None]] = Field(description="The agent's permanent id, the same across all its versions (`id` is this version's id). Use it with the `/agents/id/{agent_id}` routes. Null for an agent saved before permanent ids.", default=None)
-    system_deployment_id: Optional[Union[str, None]] = Field(description="The agent's system deployment: what `POST /agents/id/{agent_id}/sessions` runs when it names no deployment or version. Null when the agent was never deployed.", default=None)
+    agent_id: Optional[Union[str, None]] = Field(description="The agent's permanent id, the same across all its versions (`id` is this version's id). Use it with the `/agents/{agent_id}` routes. Null for an agent saved before permanent ids.", default=None)
+    system_deployment_id: Optional[Union[str, None]] = Field(description="The agent's system deployment: what `POST /agents/{agent_id}/sessions` runs when it names no deployment or version. Null when the agent was never deployed.", default=None)
 
 
 class AgentToolDefinition(BaseModel):
@@ -234,8 +205,8 @@ class AgentVersionDetailResponse(BaseModel):
     execution_policy_ids: Optional[Union[List[str], None]] = Field(default=None)
     last_execution_status: Optional[Union[str, None]] = Field(default=None)
     last_execution_time: Optional[Union[datetime, None]] = Field(default=None)
-    agent_id: Optional[Union[str, None]] = Field(description="The agent's permanent id, the same across all its versions (`id` is this version's id). Use it with the `/agents/id/{agent_id}` routes. Null for an agent saved before permanent ids.", default=None)
-    system_deployment_id: Optional[Union[str, None]] = Field(description="The agent's system deployment: what `POST /agents/id/{agent_id}/sessions` runs when it names no deployment or version. Null when the agent was never deployed.", default=None)
+    agent_id: Optional[Union[str, None]] = Field(description="The agent's permanent id, the same across all its versions (`id` is this version's id). Use it with the `/agents/{agent_id}` routes. Null for an agent saved before permanent ids.", default=None)
+    system_deployment_id: Optional[Union[str, None]] = Field(description="The agent's system deployment: what `POST /agents/{agent_id}/sessions` runs when it names no deployment or version. Null when the agent was never deployed.", default=None)
     version_number: Optional[Union[int, None]] = Field(description="The version's number within the agent.", default=None)
     is_current: Optional[bool] = Field(description="Whether this is the agent's current version.", default=None)
 
@@ -263,10 +234,6 @@ class AgentVersionSummary(BaseModel):
     is_published: bool
     published_at: Optional[Union[datetime, None]] = Field(default=None)
     commit_message: Optional[Union[str, None]] = Field(default=None)
-
-
-class AgentVersionsResponse(BaseModel):
-    data: List["AgentVersion"]
 
 
 class Artifact(BaseModel):
@@ -689,20 +656,7 @@ class CreateAgentResponse(BaseModel):
     name: str
     display_name: str
     version: str
-    agent_id: Optional[Union[str, None]] = Field(description="The agent's permanent id, the same across all its versions (`id` is this version's id). Use it with the `/agents/id/{agent_id}` routes. Null for an agent saved before permanent ids.", default=None)
-
-
-class CreateAgentSessionRequest(BaseModel):
-    """Start a session. Name a deployment or a version, or neither: then the agent's system deployment
-runs, so an application's behaviour changes only when someone deploys."""
-    deployment: Optional[Union[str, None]] = Field(description="A deployment of the agent, by name.", default=None)
-    version: Optional[Union[str, None]] = Field(description="A version of the agent: its id, its number, or \"latest\" (the newest saved version).", default=None)
-    prompt: Optional[Union[str, None]] = Field(default=None)
-    initial_context: Optional[Union[Dict[str, Any], None]] = Field(default=None)
-    max_iterations_per_user_message: Optional[Union[int, None]] = Field(description="Defaults to the deployment's session default, else 20.", default=None)
-    message_wait_timeout_seconds: Optional[Union[int, None]] = Field(description="Defaults to the deployment's session default, else 3600.", default=None)
-    execution_policy_ids: Optional[Union[List[str], None]] = Field(description="IDs of stored ExecutionPolicies to compose into this session.", default=None)
-    execution_policy: Optional[Union["ExecutionPolicy", None]] = Field(description="Inline session-level access constraints, composed with the agent's and the deployment's.", default=None)
+    agent_id: Optional[Union[str, None]] = Field(description="The agent's permanent id, the same across all its versions (`id` is this version's id). Use it with the `/agents/{agent_id}` routes. Null for an agent saved before permanent ids.", default=None)
 
 
 class CreateArtifactSchemaResponse(BaseModel):
@@ -782,6 +736,8 @@ class CreateExecutionPolicyRequest(BaseModel):
 
 
 class CreateSessionRequest(BaseModel):
+    deployment: Optional[Union[str, None]] = Field(description="Run this deployment of the agent, by name. Only with an agent's permanent id; with a version id it is refused (422). Not with `version`.", default=None)
+    version: Optional[Union[str, None]] = Field(description="Run this version of the agent: its id, its number, or \"latest\" (the newest saved version). Only with an agent's permanent id; with a version id it is refused (422). Not with `deployment`. With neither, an agent's permanent id runs its system deployment (409 `agent_not_deployed` when it was never deployed).", default=None)
     prompt: Optional[Union[str, None]] = Field(default=None)
     initial_context: Optional[Union[Dict[str, Any], None]] = Field(default=None)
     max_iterations_per_user_message: Optional[int] = Field(default=None)
@@ -1477,7 +1433,7 @@ class SessionSummary(BaseModel):
     messages_count: Optional[int] = Field(default=None)
     token_usage: Optional[Union[Dict[str, Any], None]] = Field(default=None)
     result: Optional[List[Dict[str, Any]]] = Field(default=None)
-    agent_id: Optional[Union[str, None]] = Field(description="The agent's permanent id (use it with the `/agents/id/{agent_id}` routes). Null for a session of an agent saved before permanent ids.", default=None)
+    agent_id: Optional[Union[str, None]] = Field(description="The agent's permanent id (use it with the `/agents/{agent_id}` routes). Null for a session of an agent saved before permanent ids.", default=None)
     deployment_id: Optional[Union[str, None]] = Field(description="The deployment the session ran on; null when it ran on none.", default=None)
     owner: Optional[Union[str, None]] = Field(description="The Meibel user id of whoever started the session; null when not recorded.", default=None)
 
@@ -2272,7 +2228,6 @@ class BodySubmitDocumentTransform(BaseModel):
 
 
 # Update forward references
-AgentByIdResponse.model_rebuild()
 AgentDeployment.model_rebuild()
 AgentDeploymentChange.model_rebuild()
 AgentDeploymentHistoryResponse.model_rebuild()
@@ -2281,8 +2236,6 @@ AgentDetailResponse.model_rebuild()
 AgentExecutionDetailsResponse.model_rebuild()
 AgentIdentityContext.model_rebuild()
 AgentListResponse.model_rebuild()
-AgentSession.model_rebuild()
-AgentSessionsResponse.model_rebuild()
 AgentSummary.model_rebuild()
 AgentToolDefinition.model_rebuild()
 AgentVersion.model_rebuild()
@@ -2291,7 +2244,6 @@ AgentVersionDetailResponse.model_rebuild()
 AgentVersionHistoryResponse.model_rebuild()
 AgentVersionListResponse.model_rebuild()
 AgentVersionSummary.model_rebuild()
-AgentVersionsResponse.model_rebuild()
 Artifact.model_rebuild()
 ArtifactEntry.model_rebuild()
 ArtifactSchemaListResponse.model_rebuild()
@@ -2323,7 +2275,6 @@ CreateAgentArtifactRequest.model_rebuild()
 CreateAgentDefinitionRequest.model_rebuild()
 CreateAgentDeploymentRequest.model_rebuild()
 CreateAgentResponse.model_rebuild()
-CreateAgentSessionRequest.model_rebuild()
 CreateArtifactSchemaResponse.model_rebuild()
 CreateBatchDefinitionRequest.model_rebuild()
 CreateBatchDefinitionResponse.model_rebuild()

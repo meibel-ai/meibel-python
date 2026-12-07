@@ -23,7 +23,7 @@ class DeploymentsResource:
         The agent's deployments, its system deployment first.
         
         Args:
-            agent_id: The agent's permanent id.
+            agent_id: The agent's permanent id (`agent_id` on the agent); a version id is not accepted here.
         
         Returns:
             Successful Response
@@ -31,7 +31,7 @@ class DeploymentsResource:
         Raises:
             ApiError: If the request fails
         """
-        path = "/agents/id/{agent_id}/deployments"
+        path = "/agents/{agent_id}/deployments"
         path = path.replace("{agent_id}", str(agent_id))
         response = self._http.request("GET", path)
         return AgentDeploymentsResponse.model_validate(response)
@@ -43,7 +43,7 @@ class DeploymentsResource:
         Create a deployment of the agent on one of its versions.
         
         Args:
-            agent_id: The agent's permanent id.
+            agent_id: The agent's permanent id (`agent_id` on the agent); a version id is not accepted here.
             body: Request body
         
         Returns:
@@ -52,7 +52,7 @@ class DeploymentsResource:
         Raises:
             ApiError: If the request fails
         """
-        path = "/agents/id/{agent_id}/deployments"
+        path = "/agents/{agent_id}/deployments"
         path = path.replace("{agent_id}", str(agent_id))
         response = self._http.request("POST", path, json=body.model_dump(by_alias=True, exclude_unset=True) if body else None)
         return AgentDeployment.model_validate(response)
@@ -62,7 +62,7 @@ class DeploymentsResource:
         Get Agent Deployment
         
         Args:
-            agent_id: The agent's permanent id.
+            agent_id: The agent's permanent id (`agent_id` on the agent); a version id is not accepted here.
             name: The deployment's name.
         
         Returns:
@@ -71,7 +71,7 @@ class DeploymentsResource:
         Raises:
             ApiError: If the request fails
         """
-        path = "/agents/id/{agent_id}/deployments/{name}"
+        path = "/agents/{agent_id}/deployments/{name}"
         path = path.replace("{agent_id}", str(agent_id))
         path = path.replace("{name}", str(name))
         response = self._http.request("GET", path)
@@ -84,7 +84,7 @@ class DeploymentsResource:
         Repoint, rename, enable, disable or change a deployment. Only the fields sent change.
         
         Args:
-            agent_id: The agent's permanent id.
+            agent_id: The agent's permanent id (`agent_id` on the agent); a version id is not accepted here.
             name: The deployment's name.
             body: Request body
         
@@ -94,7 +94,7 @@ class DeploymentsResource:
         Raises:
             ApiError: If the request fails
         """
-        path = "/agents/id/{agent_id}/deployments/{name}"
+        path = "/agents/{agent_id}/deployments/{name}"
         path = path.replace("{agent_id}", str(agent_id))
         path = path.replace("{name}", str(name))
         response = self._http.request("PATCH", path, json=body.model_dump(by_alias=True, exclude_unset=True) if body else None)
@@ -107,7 +107,7 @@ class DeploymentsResource:
         Delete a deployment. The system deployment is deleted only with its agent.
         
         Args:
-            agent_id: The agent's permanent id.
+            agent_id: The agent's permanent id (`agent_id` on the agent); a version id is not accepted here.
             name: The deployment's name.
             change_note: Why, recorded in the history
         
@@ -117,7 +117,7 @@ class DeploymentsResource:
         Raises:
             ApiError: If the request fails
         """
-        path = "/agents/id/{agent_id}/deployments/{name}"
+        path = "/agents/{agent_id}/deployments/{name}"
         path = path.replace("{agent_id}", str(agent_id))
         path = path.replace("{name}", str(name))
         params: Dict[str, Any] = {}
@@ -133,7 +133,7 @@ class DeploymentsResource:
         Every change to the deployment, newest first.
         
         Args:
-            agent_id: The agent's permanent id.
+            agent_id: The agent's permanent id (`agent_id` on the agent); a version id is not accepted here.
             name: The deployment's name.
             limit: Maximum number of items to return
             offset: Number of items to skip
@@ -144,7 +144,7 @@ class DeploymentsResource:
         Raises:
             ApiError: If the request fails
         """
-        path = "/agents/id/{agent_id}/deployments/{name}/history"
+        path = "/agents/{agent_id}/deployments/{name}/history"
         path = path.replace("{agent_id}", str(agent_id))
         path = path.replace("{name}", str(name))
         params: Dict[str, Any] = {}
@@ -163,7 +163,7 @@ class DeploymentsResource:
         also publishes that version, so calls by agent name run the same version.
         
         Args:
-            agent_id: The agent's permanent id.
+            agent_id: The agent's permanent id (`agent_id` on the agent); a version id is not accepted here.
             body: Request body
         
         Returns:
@@ -172,7 +172,7 @@ class DeploymentsResource:
         Raises:
             ApiError: If the request fails
         """
-        path = "/agents/id/{agent_id}/system-deployment"
+        path = "/agents/{agent_id}/system-deployment"
         path = path.replace("{agent_id}", str(agent_id))
         response = self._http.request("PUT", path, json=body.model_dump(by_alias=True, exclude_unset=True) if body else None)
         return AgentDeployment.model_validate(response)
@@ -191,7 +191,7 @@ class AsyncDeploymentsResource:
         The agent's deployments, its system deployment first.
         
         Args:
-            agent_id: The agent's permanent id.
+            agent_id: The agent's permanent id (`agent_id` on the agent); a version id is not accepted here.
         
         Returns:
             Successful Response
@@ -199,7 +199,7 @@ class AsyncDeploymentsResource:
         Raises:
             ApiError: If the request fails
         """
-        path = "/agents/id/{agent_id}/deployments"
+        path = "/agents/{agent_id}/deployments"
         path = path.replace("{agent_id}", str(agent_id))
         response = await self._http.request("GET", path)
         return AgentDeploymentsResponse.model_validate(response)
@@ -211,7 +211,7 @@ class AsyncDeploymentsResource:
         Create a deployment of the agent on one of its versions.
         
         Args:
-            agent_id: The agent's permanent id.
+            agent_id: The agent's permanent id (`agent_id` on the agent); a version id is not accepted here.
             body: Request body
         
         Returns:
@@ -220,7 +220,7 @@ class AsyncDeploymentsResource:
         Raises:
             ApiError: If the request fails
         """
-        path = "/agents/id/{agent_id}/deployments"
+        path = "/agents/{agent_id}/deployments"
         path = path.replace("{agent_id}", str(agent_id))
         response = await self._http.request("POST", path, json=body.model_dump(by_alias=True, exclude_unset=True) if body else None)
         return AgentDeployment.model_validate(response)
@@ -230,7 +230,7 @@ class AsyncDeploymentsResource:
         Get Agent Deployment
         
         Args:
-            agent_id: The agent's permanent id.
+            agent_id: The agent's permanent id (`agent_id` on the agent); a version id is not accepted here.
             name: The deployment's name.
         
         Returns:
@@ -239,7 +239,7 @@ class AsyncDeploymentsResource:
         Raises:
             ApiError: If the request fails
         """
-        path = "/agents/id/{agent_id}/deployments/{name}"
+        path = "/agents/{agent_id}/deployments/{name}"
         path = path.replace("{agent_id}", str(agent_id))
         path = path.replace("{name}", str(name))
         response = await self._http.request("GET", path)
@@ -252,7 +252,7 @@ class AsyncDeploymentsResource:
         Repoint, rename, enable, disable or change a deployment. Only the fields sent change.
         
         Args:
-            agent_id: The agent's permanent id.
+            agent_id: The agent's permanent id (`agent_id` on the agent); a version id is not accepted here.
             name: The deployment's name.
             body: Request body
         
@@ -262,7 +262,7 @@ class AsyncDeploymentsResource:
         Raises:
             ApiError: If the request fails
         """
-        path = "/agents/id/{agent_id}/deployments/{name}"
+        path = "/agents/{agent_id}/deployments/{name}"
         path = path.replace("{agent_id}", str(agent_id))
         path = path.replace("{name}", str(name))
         response = await self._http.request("PATCH", path, json=body.model_dump(by_alias=True, exclude_unset=True) if body else None)
@@ -275,7 +275,7 @@ class AsyncDeploymentsResource:
         Delete a deployment. The system deployment is deleted only with its agent.
         
         Args:
-            agent_id: The agent's permanent id.
+            agent_id: The agent's permanent id (`agent_id` on the agent); a version id is not accepted here.
             name: The deployment's name.
             change_note: Why, recorded in the history
         
@@ -285,7 +285,7 @@ class AsyncDeploymentsResource:
         Raises:
             ApiError: If the request fails
         """
-        path = "/agents/id/{agent_id}/deployments/{name}"
+        path = "/agents/{agent_id}/deployments/{name}"
         path = path.replace("{agent_id}", str(agent_id))
         path = path.replace("{name}", str(name))
         params: Dict[str, Any] = {}
@@ -301,7 +301,7 @@ class AsyncDeploymentsResource:
         Every change to the deployment, newest first.
         
         Args:
-            agent_id: The agent's permanent id.
+            agent_id: The agent's permanent id (`agent_id` on the agent); a version id is not accepted here.
             name: The deployment's name.
             limit: Maximum number of items to return
             offset: Number of items to skip
@@ -312,7 +312,7 @@ class AsyncDeploymentsResource:
         Raises:
             ApiError: If the request fails
         """
-        path = "/agents/id/{agent_id}/deployments/{name}/history"
+        path = "/agents/{agent_id}/deployments/{name}/history"
         path = path.replace("{agent_id}", str(agent_id))
         path = path.replace("{name}", str(name))
         params: Dict[str, Any] = {}
@@ -331,7 +331,7 @@ class AsyncDeploymentsResource:
         also publishes that version, so calls by agent name run the same version.
         
         Args:
-            agent_id: The agent's permanent id.
+            agent_id: The agent's permanent id (`agent_id` on the agent); a version id is not accepted here.
             body: Request body
         
         Returns:
@@ -340,7 +340,7 @@ class AsyncDeploymentsResource:
         Raises:
             ApiError: If the request fails
         """
-        path = "/agents/id/{agent_id}/system-deployment"
+        path = "/agents/{agent_id}/system-deployment"
         path = path.replace("{agent_id}", str(agent_id))
         response = await self._http.request("PUT", path, json=body.model_dump(by_alias=True, exclude_unset=True) if body else None)
         return AgentDeployment.model_validate(response)

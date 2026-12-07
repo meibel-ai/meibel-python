@@ -22,11 +22,11 @@ class AgentsSessionsResource:
 
     def create_by_name(self, name: str, body: Optional[Union["CreateSessionRequest", None]] = None) -> "CreateSessionResponse":
         """
-        .. deprecated:: create_by_name() is deprecated. Use create_by_id() instead.
+        .. deprecated:: create_by_name() is deprecated. Use create() instead.
 
         Create Session By Name
         
-        **Deprecated.** Use `POST /agents/id/{agent_id}/sessions` instead. See the migration guide: https://docs.meibel.ai/api-reference/guides/migrate-agents-permanent-id
+        **Deprecated.** Use `POST /agents/{agent_id}/sessions` instead. See the migration guide: https://docs.meibel.ai/api-ref-guides/migrate-agents-permanent-id
         
         Start a session against the latest published version of an agent by name.
         
@@ -42,29 +42,30 @@ class AgentsSessionsResource:
         Raises:
             ApiError: If the request fails
         """
-        warnings.warn("create_by_name() is deprecated. Use create_by_id() instead.", DeprecationWarning, stacklevel=2)
+        warnings.warn("create_by_name() is deprecated. Use create() instead.", DeprecationWarning, stacklevel=2)
         path = "/agents/name/{name}/sessions"
         path = path.replace("{name}", str(name))
         response = self._http.request("POST", path, json=body.model_dump(by_alias=True, exclude_unset=True) if body else None)
         return CreateSessionResponse.model_validate(response)
 
-    def list(self, agent_id: str, offset: Optional[int] = None, limit: Optional[int] = None, sort_by: Optional[str] = None, sort_order: Optional[str] = None, status: Optional[Union[str, None]] = None) -> PaginatedIterator["SessionSummary"]:
+    def list(self, agent_id: str, offset: Optional[int] = None, limit: Optional[int] = None, sort_by: Optional[str] = None, sort_order: Optional[str] = None, status: Optional[Union[str, None]] = None, where: Optional[Union[Literal["all", "latest", "tests"], None]] = None, deployment: Optional[Union[str, None]] = None, since: Optional[Union[datetime, None]] = None) -> PaginatedIterator["SessionSummary"]:
         """
-        .. deprecated:: list() is deprecated. Use list_agent_by_id() instead.
-
         List Sessions
         
-        **Deprecated.** Use `GET /agents/id/{agent_id}/sessions` instead. See the migration guide: https://docs.meibel.ai/api-reference/guides/migrate-agents-permanent-id
+        The agent's sessions across all its versions, newest first, each with the deployment it ran on and who started it. Filter by `where` (all; latest: sessions on no deployment; tests: builder tests and Try), by `deployment` (name), by `since` and by `status`.
         
-        Sessions of one version (by version id).
+        With a version id (deprecated): the sessions of that one version, as before; `where`, `deployment` and `since` are refused (422).
         
         Args:
-            agent_id: The agent_id parameter
+            agent_id: The agent's permanent id (`agent_id` on the agent). A version id (`id`) is still accepted here and behaves exactly as before; that use is deprecated, and responses to it carry the `Deprecation` and `Link` headers (RFC 9745). See the migration guide: https://docs.meibel.ai/api-ref-guides/migrate-agents-permanent-id
             offset: Number of items to skip
             limit: Maximum number of items to return
-            sort_by: Field to sort by: start_time, status
+            sort_by: Field to sort by: start_time, status; with an agent's permanent id also last_message_at
             sort_order: Sort order: asc or desc
             status: Filter by execution status: RUNNING, COMPLETED, FAILED, CANCELED, TERMINATED
+            where: all (the default); latest (sessions on no deployment); or tests (builder tests and Try). Only with an agent's permanent id.
+            deployment: Only sessions on this deployment, by name. Only with an agent's permanent id.
+            since: Only sessions started at or after this time. Only with an agent's permanent id.
         
         Returns:
             Successful Response
@@ -72,7 +73,6 @@ class AgentsSessionsResource:
         Raises:
             ApiError: If the request fails
         """
-        warnings.warn("list() is deprecated. Use list_agent_by_id() instead.", DeprecationWarning, stacklevel=2)
         path = "/agents/{agent_id}/sessions"
         path = path.replace("{agent_id}", str(agent_id))
         params: Dict[str, Any] = {}
@@ -86,6 +86,12 @@ class AgentsSessionsResource:
             params["sort_order"] = sort_order
         if status is not None:
             params["status"] = status
+        if where is not None:
+            params["where"] = where
+        if deployment is not None:
+            params["deployment"] = deployment
+        if since is not None:
+            params["since"] = since
         return PaginatedIterator(
             self._http,
             "GET",
@@ -99,16 +105,14 @@ class AgentsSessionsResource:
 
     def create(self, agent_id: str, body: Optional[Union["CreateSessionRequest", None]] = None) -> "CreateSessionResponse":
         """
-        .. deprecated:: create() is deprecated. Use `POST /agents/id/{agent_id}/sessions with "version"` instead.
-
         Create Session
         
-        **Deprecated.** Use `POST /agents/id/{agent_id}/sessions with "version"` instead. See the migration guide: https://docs.meibel.ai/api-reference/guides/migrate-agents-permanent-id
+        Start a session with the agent. With a `deployment` (by name), that deployment runs; with a `version` (an id, a number or "latest"), that version runs. With neither, the agent's system deployment runs, so an application's behaviour changes only when someone deploys. An agent that was never deployed has no system deployment: the call is refused (409 `agent_not_deployed`); pass `version: "latest"` to run the newest saved version. Recorded as source `api`, owned by the caller.
         
-        Start a session on one version (by version id).
+        With a version id (deprecated): starts a session on that version, as before; `deployment` and `version` are refused (422).
         
         Args:
-            agent_id: The agent_id parameter
+            agent_id: The agent's permanent id (`agent_id` on the agent). A version id (`id`) is still accepted here and behaves exactly as before; that use is deprecated, and responses to it carry the `Deprecation` and `Link` headers (RFC 9745). See the migration guide: https://docs.meibel.ai/api-ref-guides/migrate-agents-permanent-id
             body: Request body
         
         Returns:
@@ -117,75 +121,7 @@ class AgentsSessionsResource:
         Raises:
             ApiError: If the request fails
         """
-        warnings.warn("create() is deprecated. Use `POST /agents/id/{agent_id}/sessions with \"version\"` instead.", DeprecationWarning, stacklevel=2)
         path = "/agents/{agent_id}/sessions"
-        path = path.replace("{agent_id}", str(agent_id))
-        response = self._http.request("POST", path, json=body.model_dump(by_alias=True, exclude_unset=True) if body else None)
-        return CreateSessionResponse.model_validate(response)
-
-    def list_agent_by_id(self, agent_id: str, where: Optional[Literal["all", "latest", "tests"]] = None, deployment: Optional[Union[str, None]] = None, since: Optional[Union[datetime, None]] = None, offset: Optional[int] = None, limit: Optional[int] = None, sort_by: Optional[str] = None, sort_order: Optional[str] = None) -> "AgentSessionsResponse":
-        """
-        List Agent Sessions By Id
-        
-        The agent's sessions across all its versions, newest first, with where each ran and who started it.
-        
-        Args:
-            agent_id: The agent's permanent id.
-            where: all; latest (sessions on no deployment); or tests (builder tests and Try)
-            deployment: Only sessions on this deployment, by name
-            since: Only sessions started at or after this time
-            offset: Number of items to skip
-            limit: Maximum number of items to return
-            sort_by: Field to sort by: start_time, status, last_message_at
-            sort_order: Sort order: asc or desc
-        
-        Returns:
-            Successful Response
-        
-        Raises:
-            ApiError: If the request fails
-        """
-        path = "/agents/id/{agent_id}/sessions"
-        path = path.replace("{agent_id}", str(agent_id))
-        params: Dict[str, Any] = {}
-        if where is not None:
-            params["where"] = where
-        if deployment is not None:
-            params["deployment"] = deployment
-        if since is not None:
-            params["since"] = since
-        if offset is not None:
-            params["offset"] = offset
-        if limit is not None:
-            params["limit"] = limit
-        if sort_by is not None:
-            params["sort_by"] = sort_by
-        if sort_order is not None:
-            params["sort_order"] = sort_order
-        response = self._http.request("GET", path, params=params)
-        return AgentSessionsResponse.model_validate(response)
-
-    def create_by_id(self, agent_id: str, body: Optional[Union["CreateAgentSessionRequest", None]] = None) -> "CreateSessionResponse":
-        """
-        Create Session By Id
-        
-        Start a session with the agent. With a `deployment`, that deployment runs; with a `version` (an
-        id, a number or "latest"), that version runs. With neither, the agent's system deployment runs:
-        an application's behaviour then changes only when someone deploys. An agent that was never
-        deployed has no system deployment, and the call is refused (409 `agent_not_deployed`); pass
-        `version: "latest"` to run the newest saved version.
-        
-        Args:
-            agent_id: The agent's permanent id.
-            body: Request body
-        
-        Returns:
-            Successful Response
-        
-        Raises:
-            ApiError: If the request fails
-        """
-        path = "/agents/id/{agent_id}/sessions"
         path = path.replace("{agent_id}", str(agent_id))
         response = self._http.request("POST", path, json=body.model_dump(by_alias=True, exclude_unset=True) if body else None)
         return CreateSessionResponse.model_validate(response)
@@ -369,11 +305,11 @@ class AsyncAgentsSessionsResource:
 
     async def create_by_name(self, name: str, body: Optional[Union["CreateSessionRequest", None]] = None) -> "CreateSessionResponse":
         """
-        .. deprecated:: create_by_name() is deprecated. Use create_by_id() instead.
+        .. deprecated:: create_by_name() is deprecated. Use create() instead.
 
         Create Session By Name
         
-        **Deprecated.** Use `POST /agents/id/{agent_id}/sessions` instead. See the migration guide: https://docs.meibel.ai/api-reference/guides/migrate-agents-permanent-id
+        **Deprecated.** Use `POST /agents/{agent_id}/sessions` instead. See the migration guide: https://docs.meibel.ai/api-ref-guides/migrate-agents-permanent-id
         
         Start a session against the latest published version of an agent by name.
         
@@ -389,29 +325,30 @@ class AsyncAgentsSessionsResource:
         Raises:
             ApiError: If the request fails
         """
-        warnings.warn("create_by_name() is deprecated. Use create_by_id() instead.", DeprecationWarning, stacklevel=2)
+        warnings.warn("create_by_name() is deprecated. Use create() instead.", DeprecationWarning, stacklevel=2)
         path = "/agents/name/{name}/sessions"
         path = path.replace("{name}", str(name))
         response = await self._http.request("POST", path, json=body.model_dump(by_alias=True, exclude_unset=True) if body else None)
         return CreateSessionResponse.model_validate(response)
 
-    async def list(self, agent_id: str, offset: Optional[int] = None, limit: Optional[int] = None, sort_by: Optional[str] = None, sort_order: Optional[str] = None, status: Optional[Union[str, None]] = None) -> AsyncPaginatedIterator["SessionSummary"]:
+    async def list(self, agent_id: str, offset: Optional[int] = None, limit: Optional[int] = None, sort_by: Optional[str] = None, sort_order: Optional[str] = None, status: Optional[Union[str, None]] = None, where: Optional[Union[Literal["all", "latest", "tests"], None]] = None, deployment: Optional[Union[str, None]] = None, since: Optional[Union[datetime, None]] = None) -> AsyncPaginatedIterator["SessionSummary"]:
         """
-        .. deprecated:: list() is deprecated. Use list_agent_by_id() instead.
-
         List Sessions
         
-        **Deprecated.** Use `GET /agents/id/{agent_id}/sessions` instead. See the migration guide: https://docs.meibel.ai/api-reference/guides/migrate-agents-permanent-id
+        The agent's sessions across all its versions, newest first, each with the deployment it ran on and who started it. Filter by `where` (all; latest: sessions on no deployment; tests: builder tests and Try), by `deployment` (name), by `since` and by `status`.
         
-        Sessions of one version (by version id).
+        With a version id (deprecated): the sessions of that one version, as before; `where`, `deployment` and `since` are refused (422).
         
         Args:
-            agent_id: The agent_id parameter
+            agent_id: The agent's permanent id (`agent_id` on the agent). A version id (`id`) is still accepted here and behaves exactly as before; that use is deprecated, and responses to it carry the `Deprecation` and `Link` headers (RFC 9745). See the migration guide: https://docs.meibel.ai/api-ref-guides/migrate-agents-permanent-id
             offset: Number of items to skip
             limit: Maximum number of items to return
-            sort_by: Field to sort by: start_time, status
+            sort_by: Field to sort by: start_time, status; with an agent's permanent id also last_message_at
             sort_order: Sort order: asc or desc
             status: Filter by execution status: RUNNING, COMPLETED, FAILED, CANCELED, TERMINATED
+            where: all (the default); latest (sessions on no deployment); or tests (builder tests and Try). Only with an agent's permanent id.
+            deployment: Only sessions on this deployment, by name. Only with an agent's permanent id.
+            since: Only sessions started at or after this time. Only with an agent's permanent id.
         
         Returns:
             Successful Response
@@ -419,7 +356,6 @@ class AsyncAgentsSessionsResource:
         Raises:
             ApiError: If the request fails
         """
-        warnings.warn("list() is deprecated. Use list_agent_by_id() instead.", DeprecationWarning, stacklevel=2)
         path = "/agents/{agent_id}/sessions"
         path = path.replace("{agent_id}", str(agent_id))
         params: Dict[str, Any] = {}
@@ -433,6 +369,12 @@ class AsyncAgentsSessionsResource:
             params["sort_order"] = sort_order
         if status is not None:
             params["status"] = status
+        if where is not None:
+            params["where"] = where
+        if deployment is not None:
+            params["deployment"] = deployment
+        if since is not None:
+            params["since"] = since
         return AsyncPaginatedIterator(
             self._http,
             "GET",
@@ -446,16 +388,14 @@ class AsyncAgentsSessionsResource:
 
     async def create(self, agent_id: str, body: Optional[Union["CreateSessionRequest", None]] = None) -> "CreateSessionResponse":
         """
-        .. deprecated:: create() is deprecated. Use `POST /agents/id/{agent_id}/sessions with "version"` instead.
-
         Create Session
         
-        **Deprecated.** Use `POST /agents/id/{agent_id}/sessions with "version"` instead. See the migration guide: https://docs.meibel.ai/api-reference/guides/migrate-agents-permanent-id
+        Start a session with the agent. With a `deployment` (by name), that deployment runs; with a `version` (an id, a number or "latest"), that version runs. With neither, the agent's system deployment runs, so an application's behaviour changes only when someone deploys. An agent that was never deployed has no system deployment: the call is refused (409 `agent_not_deployed`); pass `version: "latest"` to run the newest saved version. Recorded as source `api`, owned by the caller.
         
-        Start a session on one version (by version id).
+        With a version id (deprecated): starts a session on that version, as before; `deployment` and `version` are refused (422).
         
         Args:
-            agent_id: The agent_id parameter
+            agent_id: The agent's permanent id (`agent_id` on the agent). A version id (`id`) is still accepted here and behaves exactly as before; that use is deprecated, and responses to it carry the `Deprecation` and `Link` headers (RFC 9745). See the migration guide: https://docs.meibel.ai/api-ref-guides/migrate-agents-permanent-id
             body: Request body
         
         Returns:
@@ -464,75 +404,7 @@ class AsyncAgentsSessionsResource:
         Raises:
             ApiError: If the request fails
         """
-        warnings.warn("create() is deprecated. Use `POST /agents/id/{agent_id}/sessions with \"version\"` instead.", DeprecationWarning, stacklevel=2)
         path = "/agents/{agent_id}/sessions"
-        path = path.replace("{agent_id}", str(agent_id))
-        response = await self._http.request("POST", path, json=body.model_dump(by_alias=True, exclude_unset=True) if body else None)
-        return CreateSessionResponse.model_validate(response)
-
-    async def list_agent_by_id(self, agent_id: str, where: Optional[Literal["all", "latest", "tests"]] = None, deployment: Optional[Union[str, None]] = None, since: Optional[Union[datetime, None]] = None, offset: Optional[int] = None, limit: Optional[int] = None, sort_by: Optional[str] = None, sort_order: Optional[str] = None) -> "AgentSessionsResponse":
-        """
-        List Agent Sessions By Id
-        
-        The agent's sessions across all its versions, newest first, with where each ran and who started it.
-        
-        Args:
-            agent_id: The agent's permanent id.
-            where: all; latest (sessions on no deployment); or tests (builder tests and Try)
-            deployment: Only sessions on this deployment, by name
-            since: Only sessions started at or after this time
-            offset: Number of items to skip
-            limit: Maximum number of items to return
-            sort_by: Field to sort by: start_time, status, last_message_at
-            sort_order: Sort order: asc or desc
-        
-        Returns:
-            Successful Response
-        
-        Raises:
-            ApiError: If the request fails
-        """
-        path = "/agents/id/{agent_id}/sessions"
-        path = path.replace("{agent_id}", str(agent_id))
-        params: Dict[str, Any] = {}
-        if where is not None:
-            params["where"] = where
-        if deployment is not None:
-            params["deployment"] = deployment
-        if since is not None:
-            params["since"] = since
-        if offset is not None:
-            params["offset"] = offset
-        if limit is not None:
-            params["limit"] = limit
-        if sort_by is not None:
-            params["sort_by"] = sort_by
-        if sort_order is not None:
-            params["sort_order"] = sort_order
-        response = await self._http.request("GET", path, params=params)
-        return AgentSessionsResponse.model_validate(response)
-
-    async def create_by_id(self, agent_id: str, body: Optional[Union["CreateAgentSessionRequest", None]] = None) -> "CreateSessionResponse":
-        """
-        Create Session By Id
-        
-        Start a session with the agent. With a `deployment`, that deployment runs; with a `version` (an
-        id, a number or "latest"), that version runs. With neither, the agent's system deployment runs:
-        an application's behaviour then changes only when someone deploys. An agent that was never
-        deployed has no system deployment, and the call is refused (409 `agent_not_deployed`); pass
-        `version: "latest"` to run the newest saved version.
-        
-        Args:
-            agent_id: The agent's permanent id.
-            body: Request body
-        
-        Returns:
-            Successful Response
-        
-        Raises:
-            ApiError: If the request fails
-        """
-        path = "/agents/id/{agent_id}/sessions"
         path = path.replace("{agent_id}", str(agent_id))
         response = await self._http.request("POST", path, json=body.model_dump(by_alias=True, exclude_unset=True) if body else None)
         return CreateSessionResponse.model_validate(response)
