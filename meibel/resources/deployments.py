@@ -11,16 +11,16 @@ from ..exceptions import raise_for_status
 
 
 class DeploymentsResource:
-    """Named pins on an agent's versions, and its system deployment"""
+    """Named pins on an agent's versions"""
 
     def __init__(self, http: HttpClient):
         self._http = http
 
-    def list_agent(self, agent_id: str) -> "AgentDeploymentsResponse":
+    def list(self, agent_id: str) -> "AgentDeploymentsResponse":
         """
         List Agent Deployments
         
-        The agent's deployments, its system deployment first.
+        The agent's deployments.
         
         Args:
             agent_id: The agent's permanent id (`agent_id` on the agent); a version id is not accepted here.
@@ -36,7 +36,7 @@ class DeploymentsResource:
         response = self._http.request("GET", path)
         return AgentDeploymentsResponse.model_validate(response)
 
-    def create_agent(self, agent_id: str, body: "CreateAgentDeploymentRequest") -> "AgentDeployment":
+    def create(self, agent_id: str, body: "CreateAgentDeploymentRequest") -> "AgentDeployment":
         """
         Create Agent Deployment
         
@@ -57,7 +57,7 @@ class DeploymentsResource:
         response = self._http.request("POST", path, json=body.model_dump(by_alias=True, exclude_unset=True) if body else None)
         return AgentDeployment.model_validate(response)
 
-    def get_agent(self, agent_id: str, name: str) -> "AgentDeployment":
+    def get(self, agent_id: str, name: str) -> "AgentDeployment":
         """
         Get Agent Deployment
         
@@ -77,7 +77,7 @@ class DeploymentsResource:
         response = self._http.request("GET", path)
         return AgentDeployment.model_validate(response)
 
-    def update_agent(self, agent_id: str, name: str, body: "UpdateAgentDeploymentRequest") -> "AgentDeployment":
+    def update(self, agent_id: str, name: str, body: "UpdateAgentDeploymentRequest") -> "AgentDeployment":
         """
         Update Agent Deployment
         
@@ -100,11 +100,11 @@ class DeploymentsResource:
         response = self._http.request("PATCH", path, json=body.model_dump(by_alias=True, exclude_unset=True) if body else None)
         return AgentDeployment.model_validate(response)
 
-    def delete_agent(self, agent_id: str, name: str, change_note: Optional[Union[str, None]] = None) -> None:
+    def delete(self, agent_id: str, name: str, change_note: Optional[Union[str, None]] = None) -> None:
         """
         Delete Agent Deployment
         
-        Delete a deployment. The system deployment is deleted only with its agent.
+        Delete a deployment.
         
         Args:
             agent_id: The agent's permanent id (`agent_id` on the agent); a version id is not accepted here.
@@ -126,7 +126,7 @@ class DeploymentsResource:
         response = self._http.request("DELETE", path, params=params)
         return response
 
-    def get_agent_history(self, agent_id: str, name: str, limit: Optional[int] = None, offset: Optional[int] = None) -> "AgentDeploymentHistoryResponse":
+    def history(self, agent_id: str, name: str, limit: Optional[int] = None, offset: Optional[int] = None) -> "AgentDeploymentHistoryResponse":
         """
         Get Agent Deployment History
         
@@ -155,40 +155,18 @@ class DeploymentsResource:
         response = self._http.request("GET", path, params=params)
         return AgentDeploymentHistoryResponse.model_validate(response)
 
-    def set_agent_system(self, agent_id: str, body: "SetSystemDeploymentRequest") -> "AgentDeployment":
-        """
-        Set Agent System Deployment
-        
-        Set the version the agent's system deployment runs; the agent's first deploy creates it. It
-        also publishes that version, so calls by agent name run the same version.
-        
-        Args:
-            agent_id: The agent's permanent id (`agent_id` on the agent); a version id is not accepted here.
-            body: Request body
-        
-        Returns:
-            Successful Response
-        
-        Raises:
-            ApiError: If the request fails
-        """
-        path = "/agents/{agent_id}/system-deployment"
-        path = path.replace("{agent_id}", str(agent_id))
-        response = self._http.request("PUT", path, json=body.model_dump(by_alias=True, exclude_unset=True) if body else None)
-        return AgentDeployment.model_validate(response)
-
 
 class AsyncDeploymentsResource:
-    """Named pins on an agent's versions, and its system deployment (async)"""
+    """Named pins on an agent's versions (async)"""
 
     def __init__(self, http: AsyncHttpClient):
         self._http = http
 
-    async def list_agent(self, agent_id: str) -> "AgentDeploymentsResponse":
+    async def list(self, agent_id: str) -> "AgentDeploymentsResponse":
         """
         List Agent Deployments
         
-        The agent's deployments, its system deployment first.
+        The agent's deployments.
         
         Args:
             agent_id: The agent's permanent id (`agent_id` on the agent); a version id is not accepted here.
@@ -204,7 +182,7 @@ class AsyncDeploymentsResource:
         response = await self._http.request("GET", path)
         return AgentDeploymentsResponse.model_validate(response)
 
-    async def create_agent(self, agent_id: str, body: "CreateAgentDeploymentRequest") -> "AgentDeployment":
+    async def create(self, agent_id: str, body: "CreateAgentDeploymentRequest") -> "AgentDeployment":
         """
         Create Agent Deployment
         
@@ -225,7 +203,7 @@ class AsyncDeploymentsResource:
         response = await self._http.request("POST", path, json=body.model_dump(by_alias=True, exclude_unset=True) if body else None)
         return AgentDeployment.model_validate(response)
 
-    async def get_agent(self, agent_id: str, name: str) -> "AgentDeployment":
+    async def get(self, agent_id: str, name: str) -> "AgentDeployment":
         """
         Get Agent Deployment
         
@@ -245,7 +223,7 @@ class AsyncDeploymentsResource:
         response = await self._http.request("GET", path)
         return AgentDeployment.model_validate(response)
 
-    async def update_agent(self, agent_id: str, name: str, body: "UpdateAgentDeploymentRequest") -> "AgentDeployment":
+    async def update(self, agent_id: str, name: str, body: "UpdateAgentDeploymentRequest") -> "AgentDeployment":
         """
         Update Agent Deployment
         
@@ -268,11 +246,11 @@ class AsyncDeploymentsResource:
         response = await self._http.request("PATCH", path, json=body.model_dump(by_alias=True, exclude_unset=True) if body else None)
         return AgentDeployment.model_validate(response)
 
-    async def delete_agent(self, agent_id: str, name: str, change_note: Optional[Union[str, None]] = None) -> None:
+    async def delete(self, agent_id: str, name: str, change_note: Optional[Union[str, None]] = None) -> None:
         """
         Delete Agent Deployment
         
-        Delete a deployment. The system deployment is deleted only with its agent.
+        Delete a deployment.
         
         Args:
             agent_id: The agent's permanent id (`agent_id` on the agent); a version id is not accepted here.
@@ -294,7 +272,7 @@ class AsyncDeploymentsResource:
         response = await self._http.request("DELETE", path, params=params)
         return response
 
-    async def get_agent_history(self, agent_id: str, name: str, limit: Optional[int] = None, offset: Optional[int] = None) -> "AgentDeploymentHistoryResponse":
+    async def history(self, agent_id: str, name: str, limit: Optional[int] = None, offset: Optional[int] = None) -> "AgentDeploymentHistoryResponse":
         """
         Get Agent Deployment History
         
@@ -322,25 +300,3 @@ class AsyncDeploymentsResource:
             params["offset"] = offset
         response = await self._http.request("GET", path, params=params)
         return AgentDeploymentHistoryResponse.model_validate(response)
-
-    async def set_agent_system(self, agent_id: str, body: "SetSystemDeploymentRequest") -> "AgentDeployment":
-        """
-        Set Agent System Deployment
-        
-        Set the version the agent's system deployment runs; the agent's first deploy creates it. It
-        also publishes that version, so calls by agent name run the same version.
-        
-        Args:
-            agent_id: The agent's permanent id (`agent_id` on the agent); a version id is not accepted here.
-            body: Request body
-        
-        Returns:
-            Successful Response
-        
-        Raises:
-            ApiError: If the request fails
-        """
-        path = "/agents/{agent_id}/system-deployment"
-        path = path.replace("{agent_id}", str(agent_id))
-        response = await self._http.request("PUT", path, json=body.model_dump(by_alias=True, exclude_unset=True) if body else None)
-        return AgentDeployment.model_validate(response)

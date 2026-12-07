@@ -94,7 +94,7 @@ class AgentsResource:
         """
         Get Agent
         
-        Read the agent: its current version's configuration (`id` is that version's id, `version` its two-word name), its permanent `agent_id` and its `system_deployment_id`. `last_execution_status` and `last_execution_time` are those of the agent's newest session on any version.
+        Read the agent: its current version's configuration (`id` is that version's id, `version` its two-word name) and its permanent `agent_id`. `last_execution_status` and `last_execution_time` are those of the agent's newest session on any version.
         
         With a version id (deprecated): that version, as before; its last execution is that version's.
         
@@ -139,7 +139,7 @@ class AgentsResource:
         """
         Delete Agent
         
-        Delete the agent with all its versions, deployments and shares. Refused (409 `agent_has_enabled_deployments`) while any deployment other than the system deployment is enabled: disable those first.
+        Delete the agent with all its versions, deployments and shares. Refused (409 `agent_has_enabled_deployments`) while any of its deployments is enabled: disable them first.
         
         With a version id (deprecated): deletes that one version, as before.
         
@@ -159,11 +159,13 @@ class AgentsResource:
 
     def publish(self, agent_id: str, body: "PublishAgentDefinitionRequest", override_draft: Optional[bool] = None) -> "PublishAgentDefinitionResponse":
         """
-        .. deprecated:: publish() is deprecated. Use set_agent_system() instead.
+        .. deprecated:: publish() is deprecated. Use create() instead.
 
         Publish Agent
         
-        **Deprecated.** Use `PUT /agents/{agent_id}/system-deployment` instead. See the migration guide: https://docs.meibel.ai/api-ref-guides/migrate-agents-permanent-id
+        **Deprecated.** Use `POST /agents/{agent_id}/deployments` instead. See the migration guide: https://docs.meibel.ai/api-ref-guides/migrate-agents-permanent-id
+        
+        Create a deployment (`POST /agents/{agent_id}/deployments`) or repoint one (`PATCH /agents/{agent_id}/deployments/{name}`), and start sessions on it by name.
         
         Publish a version (by version id).
         
@@ -178,7 +180,7 @@ class AgentsResource:
         Raises:
             ApiError: If the request fails
         """
-        warnings.warn("publish() is deprecated. Use set_agent_system() instead.", DeprecationWarning, stacklevel=2)
+        warnings.warn("publish() is deprecated. Use create() instead.", DeprecationWarning, stacklevel=2)
         path = "/agents/{agent_id}/publish"
         path = path.replace("{agent_id}", str(agent_id))
         params: Dict[str, Any] = {}
@@ -307,7 +309,7 @@ class AsyncAgentsResource:
         """
         Get Agent
         
-        Read the agent: its current version's configuration (`id` is that version's id, `version` its two-word name), its permanent `agent_id` and its `system_deployment_id`. `last_execution_status` and `last_execution_time` are those of the agent's newest session on any version.
+        Read the agent: its current version's configuration (`id` is that version's id, `version` its two-word name) and its permanent `agent_id`. `last_execution_status` and `last_execution_time` are those of the agent's newest session on any version.
         
         With a version id (deprecated): that version, as before; its last execution is that version's.
         
@@ -352,7 +354,7 @@ class AsyncAgentsResource:
         """
         Delete Agent
         
-        Delete the agent with all its versions, deployments and shares. Refused (409 `agent_has_enabled_deployments`) while any deployment other than the system deployment is enabled: disable those first.
+        Delete the agent with all its versions, deployments and shares. Refused (409 `agent_has_enabled_deployments`) while any of its deployments is enabled: disable them first.
         
         With a version id (deprecated): deletes that one version, as before.
         
@@ -372,11 +374,13 @@ class AsyncAgentsResource:
 
     async def publish(self, agent_id: str, body: "PublishAgentDefinitionRequest", override_draft: Optional[bool] = None) -> "PublishAgentDefinitionResponse":
         """
-        .. deprecated:: publish() is deprecated. Use set_agent_system() instead.
+        .. deprecated:: publish() is deprecated. Use create() instead.
 
         Publish Agent
         
-        **Deprecated.** Use `PUT /agents/{agent_id}/system-deployment` instead. See the migration guide: https://docs.meibel.ai/api-ref-guides/migrate-agents-permanent-id
+        **Deprecated.** Use `POST /agents/{agent_id}/deployments` instead. See the migration guide: https://docs.meibel.ai/api-ref-guides/migrate-agents-permanent-id
+        
+        Create a deployment (`POST /agents/{agent_id}/deployments`) or repoint one (`PATCH /agents/{agent_id}/deployments/{name}`), and start sessions on it by name.
         
         Publish a version (by version id).
         
@@ -391,7 +395,7 @@ class AsyncAgentsResource:
         Raises:
             ApiError: If the request fails
         """
-        warnings.warn("publish() is deprecated. Use set_agent_system() instead.", DeprecationWarning, stacklevel=2)
+        warnings.warn("publish() is deprecated. Use create() instead.", DeprecationWarning, stacklevel=2)
         path = "/agents/{agent_id}/publish"
         path = path.replace("{agent_id}", str(agent_id))
         params: Dict[str, Any] = {}

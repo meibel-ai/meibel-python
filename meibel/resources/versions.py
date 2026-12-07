@@ -16,7 +16,7 @@ class VersionsResource:
     def __init__(self, http: HttpClient):
         self._http = http
 
-    def get_agent_history(self, agent_id: str) -> "AgentVersionHistoryResponse":
+    def history(self, agent_id: str) -> "AgentVersionHistoryResponse":
         """
         Get Agent Version History
         
@@ -36,7 +36,7 @@ class VersionsResource:
         response = self._http.request("GET", path)
         return AgentVersionHistoryResponse.model_validate(response)
 
-    def get_agent(self, agent_id: str, version: str) -> "AgentVersionDetailResponse":
+    def get(self, agent_id: str, version: str) -> "AgentVersionDetailResponse":
         """
         Get Agent Version
         
@@ -58,7 +58,7 @@ class VersionsResource:
         response = self._http.request("GET", path)
         return AgentVersionDetailResponse.model_validate(response)
 
-    def restore_agent(self, agent_id: str, version: str, body: Optional[Union["RestoreAgentVersionRequest", None]] = None) -> "AgentVersion":
+    def restore(self, agent_id: str, version: str, body: Optional[Union["RestoreAgentVersionRequest", None]] = None) -> "AgentVersion":
         """
         Restore Agent Version
         
@@ -89,7 +89,7 @@ class AsyncVersionsResource:
     def __init__(self, http: AsyncHttpClient):
         self._http = http
 
-    async def get_agent_history(self, agent_id: str) -> "AgentVersionHistoryResponse":
+    async def history(self, agent_id: str) -> "AgentVersionHistoryResponse":
         """
         Get Agent Version History
         
@@ -109,7 +109,7 @@ class AsyncVersionsResource:
         response = await self._http.request("GET", path)
         return AgentVersionHistoryResponse.model_validate(response)
 
-    async def get_agent(self, agent_id: str, version: str) -> "AgentVersionDetailResponse":
+    async def get(self, agent_id: str, version: str) -> "AgentVersionDetailResponse":
         """
         Get Agent Version
         
@@ -131,7 +131,7 @@ class AsyncVersionsResource:
         response = await self._http.request("GET", path)
         return AgentVersionDetailResponse.model_validate(response)
 
-    async def restore_agent(self, agent_id: str, version: str, body: Optional[Union["RestoreAgentVersionRequest", None]] = None) -> "AgentVersion":
+    async def restore(self, agent_id: str, version: str, body: Optional[Union["RestoreAgentVersionRequest", None]] = None) -> "AgentVersion":
         """
         Restore Agent Version
         

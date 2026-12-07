@@ -28,6 +28,8 @@ class AgentsSessionsResource:
         
         **Deprecated.** Use `POST /agents/{agent_id}/sessions` instead. See the migration guide: https://docs.meibel.ai/api-ref-guides/migrate-agents-permanent-id
         
+        Name a `deployment` or a `version` in its body.
+        
         Start a session against the latest published version of an agent by name.
         
         Resolves the current latest published version at runtime — callers do not need to track a specific agent ID or version. Returns 404 if no published version exists for the given agent name.
@@ -107,7 +109,7 @@ class AgentsSessionsResource:
         """
         Create Session
         
-        Start a session with the agent. With a `deployment` (by name), that deployment runs; with a `version` (an id, a number or "latest"), that version runs. With neither, the agent's system deployment runs, so an application's behaviour changes only when someone deploys. An agent that was never deployed has no system deployment: the call is refused (409 `agent_not_deployed`); pass `version: "latest"` to run the newest saved version. Recorded as source `api`, owned by the caller.
+        Start a session with the agent. Name what runs: a `deployment` (by name), so an application's behaviour changes only when someone repoints that deployment, or a `version` (an id, a number or "latest", the newest saved version). Naming neither is refused (422 `deployment_or_version_required`); naming both is refused (422). Recorded as source `api`, owned by the caller.
         
         With a version id (deprecated): starts a session on that version, as before; `deployment` and `version` are refused (422).
         
@@ -311,6 +313,8 @@ class AsyncAgentsSessionsResource:
         
         **Deprecated.** Use `POST /agents/{agent_id}/sessions` instead. See the migration guide: https://docs.meibel.ai/api-ref-guides/migrate-agents-permanent-id
         
+        Name a `deployment` or a `version` in its body.
+        
         Start a session against the latest published version of an agent by name.
         
         Resolves the current latest published version at runtime — callers do not need to track a specific agent ID or version. Returns 404 if no published version exists for the given agent name.
@@ -390,7 +394,7 @@ class AsyncAgentsSessionsResource:
         """
         Create Session
         
-        Start a session with the agent. With a `deployment` (by name), that deployment runs; with a `version` (an id, a number or "latest"), that version runs. With neither, the agent's system deployment runs, so an application's behaviour changes only when someone deploys. An agent that was never deployed has no system deployment: the call is refused (409 `agent_not_deployed`); pass `version: "latest"` to run the newest saved version. Recorded as source `api`, owned by the caller.
+        Start a session with the agent. Name what runs: a `deployment` (by name), so an application's behaviour changes only when someone repoints that deployment, or a `version` (an id, a number or "latest", the newest saved version). Naming neither is refused (422 `deployment_or_version_required`); naming both is refused (422). Recorded as source `api`, owned by the caller.
         
         With a version id (deprecated): starts a session on that version, as before; `deployment` and `version` are refused (422).
         

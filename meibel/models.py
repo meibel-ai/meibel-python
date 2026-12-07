@@ -21,7 +21,6 @@ class AgentDeployment(BaseModel):
     agent_id: str = Field(description="The agent's permanent id.")
     version_id: str = Field(description="The version the deployment runs.")
     version_name: Optional[Union[str, None]] = Field(description="That version's two-word name.", default=None)
-    is_system: Optional[bool] = Field(description="Whether this is the agent's system deployment.", default=None)
     enabled: bool = Field(description="A disabled deployment takes no new sessions.")
     session_defaults: Optional[Union[Dict[str, Any], None]] = Field(description="max_iterations_per_user_message and/or message_wait_timeout_seconds for new sessions.", default=None)
     execution_policy_ids: Optional[Union[List[str], None]] = Field(default=None)
@@ -79,7 +78,6 @@ class AgentDetailResponse(BaseModel):
     last_execution_status: Optional[Union[str, None]] = Field(default=None)
     last_execution_time: Optional[Union[datetime, None]] = Field(default=None)
     agent_id: Optional[Union[str, None]] = Field(description="The agent's permanent id, the same across all its versions (`id` is this version's id). Use it with the `/agents/{agent_id}` routes. Null for an agent saved before permanent ids.", default=None)
-    system_deployment_id: Optional[Union[str, None]] = Field(description="The agent's system deployment: what `POST /agents/{agent_id}/sessions` runs when it names no deployment or version. Null when the agent was never deployed.", default=None)
 
 
 class AgentExecutionDetailsResponse(BaseModel):
@@ -141,7 +139,6 @@ class AgentSummary(BaseModel):
     last_execution_status: Optional[Union[str, None]] = Field(default=None)
     last_execution_time: Optional[Union[datetime, None]] = Field(default=None)
     agent_id: Optional[Union[str, None]] = Field(description="The agent's permanent id, the same across all its versions (`id` is this version's id). Use it with the `/agents/{agent_id}` routes. Null for an agent saved before permanent ids.", default=None)
-    system_deployment_id: Optional[Union[str, None]] = Field(description="The agent's system deployment: what `POST /agents/{agent_id}/sessions` runs when it names no deployment or version. Null when the agent was never deployed.", default=None)
 
 
 class AgentToolDefinition(BaseModel):
@@ -206,7 +203,6 @@ class AgentVersionDetailResponse(BaseModel):
     last_execution_status: Optional[Union[str, None]] = Field(default=None)
     last_execution_time: Optional[Union[datetime, None]] = Field(default=None)
     agent_id: Optional[Union[str, None]] = Field(description="The agent's permanent id, the same across all its versions (`id` is this version's id). Use it with the `/agents/{agent_id}` routes. Null for an agent saved before permanent ids.", default=None)
-    system_deployment_id: Optional[Union[str, None]] = Field(description="The agent's system deployment: what `POST /agents/{agent_id}/sessions` runs when it names no deployment or version. Null when the agent was never deployed.", default=None)
     version_number: Optional[Union[int, None]] = Field(description="The version's number within the agent.", default=None)
     is_current: Optional[bool] = Field(description="Whether this is the agent's current version.", default=None)
 
@@ -736,8 +732,8 @@ class CreateExecutionPolicyRequest(BaseModel):
 
 
 class CreateSessionRequest(BaseModel):
-    deployment: Optional[Union[str, None]] = Field(description="Run this deployment of the agent, by name. Only with an agent's permanent id; with a version id it is refused (422). Not with `version`.", default=None)
-    version: Optional[Union[str, None]] = Field(description="Run this version of the agent: its id, its number, or \"latest\" (the newest saved version). Only with an agent's permanent id; with a version id it is refused (422). Not with `deployment`. With neither, an agent's permanent id runs its system deployment (409 `agent_not_deployed` when it was never deployed).", default=None)
+    deployment: Optional[Union[str, None]] = Field(description="Run this deployment of the agent, by name. With an agent's permanent id, name a `deployment` or a `version` (one of the two is required). With a version id it is refused (422).", default=None)
+    version: Optional[Union[str, None]] = Field(description="Run this version of the agent: its id, its number, or \"latest\" (the newest saved version). With an agent's permanent id, name a `version` or a `deployment` (one of the two is required). With a version id it is refused (422).", default=None)
     prompt: Optional[Union[str, None]] = Field(default=None)
     initial_context: Optional[Union[Dict[str, Any], None]] = Field(default=None)
     max_iterations_per_user_message: Optional[int] = Field(default=None)
@@ -1450,11 +1446,6 @@ class SessionTurn(BaseModel):
     scores: "TurnScores"
 
 
-class SetSystemDeploymentRequest(BaseModel):
-    version_id: str = Field(description="The version the system deployment runs from now on.")
-    change_note: Optional[Union[str, None]] = Field(default=None)
-
-
 class Source(BaseModel):
     """A source/citation in the response.  Every field except ``title`` is optional so that completions produced by agent platform versions that do not emit the newer provenance fields (``datasource_id``, ``original_filename``, ``page_number``, ``section_headings``, ``tool_name``, and DEL-1848's ``chunk_id``, ``item_labels``, ``regions``, ``tables``) still validate."""
     title: str
@@ -1681,7 +1672,7 @@ class UpdateAgentDefinitionResponse(BaseModel):
 
 
 class UpdateAgentDeploymentRequest(BaseModel):
-    """Only the fields sent change. The system deployment cannot be renamed or disabled."""
+    """Only the fields sent change."""
     name: Optional[Union[str, None]] = Field(default=None)
     version_id: Optional[Union[str, None]] = Field(description="Repoint the deployment to this version.", default=None)
     description: Optional[Union[str, None]] = Field(default=None)
@@ -2361,7 +2352,6 @@ SessionOutput.model_rebuild()
 SessionOutputsResponse.model_rebuild()
 SessionSummary.model_rebuild()
 SessionTurn.model_rebuild()
-SetSystemDeploymentRequest.model_rebuild()
 Source.model_rebuild()
 SourceRegion.model_rebuild()
 SubmitDeepTransformFromDocument.model_rebuild()
