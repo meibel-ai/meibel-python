@@ -9,7 +9,10 @@ from .._http import HttpClient, AsyncHttpClient
 from ..models import *
 from ..exceptions import raise_for_status
 from .._pagination import PaginatedIterator, AsyncPaginatedIterator
+import warnings
+from .deployments import DeploymentsResource, AsyncDeploymentsResource
 from .agents_sessions import AgentsSessionsResource, AsyncAgentsSessionsResource
+from .versions import VersionsResource, AsyncVersionsResource
 
 
 class AgentsResource:
@@ -17,9 +20,11 @@ class AgentsResource:
 
     def __init__(self, http: HttpClient):
         self._http = http
+        self.deployments = DeploymentsResource(http)
         self.sessions = AgentsSessionsResource(http)
+        self.versions = VersionsResource(http)
 
-    def list(self, offset: Optional[int] = None, limit: Optional[int] = None, sort_by: Optional[str] = None, sort_order: Optional[str] = None, published_only: Optional[bool] = None, datasource_id: Optional[Union[str, None]] = None, artifact_schema_id: Optional[Union[str, None]] = None) -> PaginatedIterator["AgentSummary"]:
+    def list(self, offset: Optional[int] = None, limit: Optional[int] = None, sort_by: Optional[str] = None, sort_order: Optional[str] = None, published_only: Optional[bool] = None, datasource_id: Optional[Union[str, None]] = None, artifact_schema_id: Optional[Union[str, None]] = None, tag: Optional[Union[str, None]] = None) -> PaginatedIterator["AgentSummary"]:
         """
         List Agents
         
@@ -31,6 +36,7 @@ class AgentsResource:
             published_only: If true, return only published agents (latest published version per name)
             datasource_id: Return only agents whose latest version uses this datasource ID
             artifact_schema_id: Return only agents whose latest version produces this artifact (catalog URN)
+            tag: Return only agents whose latest version carries this tag (e.g. 'batch-agent', 'batch-definition:<id>')
         
         Returns:
             Successful Response
@@ -54,6 +60,8 @@ class AgentsResource:
             params["datasource_id"] = datasource_id
         if artifact_schema_id is not None:
             params["artifact_schema_id"] = artifact_schema_id
+        if tag is not None:
+            params["tag"] = tag
         return PaginatedIterator(
             self._http,
             "GET",
@@ -86,8 +94,12 @@ class AgentsResource:
         """
         Get Agent
         
+        Read the agent: its current version's configuration (`id` is that version's id, `version` its two-word name) and its permanent `agent_id`. `last_execution_status` and `last_execution_time` are those of the agent's newest session on any version.
+        
+        With a version id (deprecated): that version, as before; its last execution is that version's.
+        
         Args:
-            agent_id: The agent_id parameter
+            agent_id: The agent's permanent id (`agent_id` on the agent). A version id (`id`) is still accepted here and behaves exactly as before; that use is deprecated, and responses to it carry the `Deprecation` and `Link` headers (RFC 9745). See the migration guide: https://docs.meibel.ai/api-ref-guides/migrate-agents-permanent-id
         
         Returns:
             Successful Response
@@ -104,8 +116,12 @@ class AgentsResource:
         """
         Update Agent
         
+        Save a new version of the agent from its current version. The new version becomes the agent's current version and Latest; no deployment moves. To build on an older version, restore it first (`POST /agents/{agent_id}/versions/{version}/restore`). Returns the new version's `id`, `catalog_urn` and `version` (its two-word name).
+        
+        With a version id (deprecated): saves a new version from that version, as before.
+        
         Args:
-            agent_id: The agent_id parameter
+            agent_id: The agent's permanent id (`agent_id` on the agent). A version id (`id`) is still accepted here and behaves exactly as before; that use is deprecated, and responses to it carry the `Deprecation` and `Link` headers (RFC 9745). See the migration guide: https://docs.meibel.ai/api-ref-guides/migrate-agents-permanent-id
             body: Request body
         
         Returns:
@@ -123,8 +139,12 @@ class AgentsResource:
         """
         Delete Agent
         
+        Delete the agent with all its versions, deployments and shares. Refused (409 `agent_has_enabled_deployments`) while any of its deployments is enabled: disable them first.
+        
+        With a version id (deprecated): deletes that one version, as before.
+        
         Args:
-            agent_id: The agent_id parameter
+            agent_id: The agent's permanent id (`agent_id` on the agent). A version id (`id`) is still accepted here and behaves exactly as before; that use is deprecated, and responses to it carry the `Deprecation` and `Link` headers (RFC 9745). See the migration guide: https://docs.meibel.ai/api-ref-guides/migrate-agents-permanent-id
         
         Returns:
             None
@@ -139,7 +159,15 @@ class AgentsResource:
 
     def publish(self, agent_id: str, body: "PublishAgentDefinitionRequest", override_draft: Optional[bool] = None) -> "PublishAgentDefinitionResponse":
         """
+        .. deprecated:: publish() is deprecated. Use agents.deployments.create() instead.
+
         Publish Agent
+        
+        **Deprecated.** Use `POST /agents/{agent_id}/deployments` instead. See the migration guide: https://docs.meibel.ai/api-ref-guides/migrate-agents-permanent-id
+        
+        Create a deployment (`POST /agents/{agent_id}/deployments`) or repoint one (`PATCH /agents/{agent_id}/deployments/{name}`), and start sessions on it by name.
+        
+        Publish a version (by version id).
         
         Args:
             agent_id: The agent_id parameter
@@ -152,6 +180,7 @@ class AgentsResource:
         Raises:
             ApiError: If the request fails
         """
+        warnings.warn("publish() is deprecated. Use agents.deployments.create() instead.", DeprecationWarning, stacklevel=2)
         path = "/agents/{agent_id}/publish"
         path = path.replace("{agent_id}", str(agent_id))
         params: Dict[str, Any] = {}
@@ -164,8 +193,12 @@ class AgentsResource:
         """
         List Agent Versions
         
+        The agent's versions, newest first, each with whether it is published. For version numbers, the change history and restore, see `/agents/{agent_id}/versions/history` and `/agents/{agent_id}/versions/{version}`.
+        
+        With a version id (deprecated): the versions of the agent that version belongs to, as before.
+        
         Args:
-            agent_id: The agent_id parameter
+            agent_id: The agent's permanent id (`agent_id` on the agent). A version id (`id`) is still accepted here and behaves exactly as before; that use is deprecated, and responses to it carry the `Deprecation` and `Link` headers (RFC 9745). See the migration guide: https://docs.meibel.ai/api-ref-guides/migrate-agents-permanent-id
             published: If true, return only published versions. If omitted, return all versions.
             offset: Number of items to skip
             limit: Maximum number of items to return
@@ -202,9 +235,11 @@ class AsyncAgentsResource:
 
     def __init__(self, http: AsyncHttpClient):
         self._http = http
+        self.deployments = AsyncDeploymentsResource(http)
         self.sessions = AsyncAgentsSessionsResource(http)
+        self.versions = AsyncVersionsResource(http)
 
-    async def list(self, offset: Optional[int] = None, limit: Optional[int] = None, sort_by: Optional[str] = None, sort_order: Optional[str] = None, published_only: Optional[bool] = None, datasource_id: Optional[Union[str, None]] = None, artifact_schema_id: Optional[Union[str, None]] = None) -> AsyncPaginatedIterator["AgentSummary"]:
+    async def list(self, offset: Optional[int] = None, limit: Optional[int] = None, sort_by: Optional[str] = None, sort_order: Optional[str] = None, published_only: Optional[bool] = None, datasource_id: Optional[Union[str, None]] = None, artifact_schema_id: Optional[Union[str, None]] = None, tag: Optional[Union[str, None]] = None) -> AsyncPaginatedIterator["AgentSummary"]:
         """
         List Agents
         
@@ -216,6 +251,7 @@ class AsyncAgentsResource:
             published_only: If true, return only published agents (latest published version per name)
             datasource_id: Return only agents whose latest version uses this datasource ID
             artifact_schema_id: Return only agents whose latest version produces this artifact (catalog URN)
+            tag: Return only agents whose latest version carries this tag (e.g. 'batch-agent', 'batch-definition:<id>')
         
         Returns:
             Successful Response
@@ -239,6 +275,8 @@ class AsyncAgentsResource:
             params["datasource_id"] = datasource_id
         if artifact_schema_id is not None:
             params["artifact_schema_id"] = artifact_schema_id
+        if tag is not None:
+            params["tag"] = tag
         return AsyncPaginatedIterator(
             self._http,
             "GET",
@@ -271,8 +309,12 @@ class AsyncAgentsResource:
         """
         Get Agent
         
+        Read the agent: its current version's configuration (`id` is that version's id, `version` its two-word name) and its permanent `agent_id`. `last_execution_status` and `last_execution_time` are those of the agent's newest session on any version.
+        
+        With a version id (deprecated): that version, as before; its last execution is that version's.
+        
         Args:
-            agent_id: The agent_id parameter
+            agent_id: The agent's permanent id (`agent_id` on the agent). A version id (`id`) is still accepted here and behaves exactly as before; that use is deprecated, and responses to it carry the `Deprecation` and `Link` headers (RFC 9745). See the migration guide: https://docs.meibel.ai/api-ref-guides/migrate-agents-permanent-id
         
         Returns:
             Successful Response
@@ -289,8 +331,12 @@ class AsyncAgentsResource:
         """
         Update Agent
         
+        Save a new version of the agent from its current version. The new version becomes the agent's current version and Latest; no deployment moves. To build on an older version, restore it first (`POST /agents/{agent_id}/versions/{version}/restore`). Returns the new version's `id`, `catalog_urn` and `version` (its two-word name).
+        
+        With a version id (deprecated): saves a new version from that version, as before.
+        
         Args:
-            agent_id: The agent_id parameter
+            agent_id: The agent's permanent id (`agent_id` on the agent). A version id (`id`) is still accepted here and behaves exactly as before; that use is deprecated, and responses to it carry the `Deprecation` and `Link` headers (RFC 9745). See the migration guide: https://docs.meibel.ai/api-ref-guides/migrate-agents-permanent-id
             body: Request body
         
         Returns:
@@ -308,8 +354,12 @@ class AsyncAgentsResource:
         """
         Delete Agent
         
+        Delete the agent with all its versions, deployments and shares. Refused (409 `agent_has_enabled_deployments`) while any of its deployments is enabled: disable them first.
+        
+        With a version id (deprecated): deletes that one version, as before.
+        
         Args:
-            agent_id: The agent_id parameter
+            agent_id: The agent's permanent id (`agent_id` on the agent). A version id (`id`) is still accepted here and behaves exactly as before; that use is deprecated, and responses to it carry the `Deprecation` and `Link` headers (RFC 9745). See the migration guide: https://docs.meibel.ai/api-ref-guides/migrate-agents-permanent-id
         
         Returns:
             None
@@ -324,7 +374,15 @@ class AsyncAgentsResource:
 
     async def publish(self, agent_id: str, body: "PublishAgentDefinitionRequest", override_draft: Optional[bool] = None) -> "PublishAgentDefinitionResponse":
         """
+        .. deprecated:: publish() is deprecated. Use agents.deployments.create() instead.
+
         Publish Agent
+        
+        **Deprecated.** Use `POST /agents/{agent_id}/deployments` instead. See the migration guide: https://docs.meibel.ai/api-ref-guides/migrate-agents-permanent-id
+        
+        Create a deployment (`POST /agents/{agent_id}/deployments`) or repoint one (`PATCH /agents/{agent_id}/deployments/{name}`), and start sessions on it by name.
+        
+        Publish a version (by version id).
         
         Args:
             agent_id: The agent_id parameter
@@ -337,6 +395,7 @@ class AsyncAgentsResource:
         Raises:
             ApiError: If the request fails
         """
+        warnings.warn("publish() is deprecated. Use agents.deployments.create() instead.", DeprecationWarning, stacklevel=2)
         path = "/agents/{agent_id}/publish"
         path = path.replace("{agent_id}", str(agent_id))
         params: Dict[str, Any] = {}
@@ -349,8 +408,12 @@ class AsyncAgentsResource:
         """
         List Agent Versions
         
+        The agent's versions, newest first, each with whether it is published. For version numbers, the change history and restore, see `/agents/{agent_id}/versions/history` and `/agents/{agent_id}/versions/{version}`.
+        
+        With a version id (deprecated): the versions of the agent that version belongs to, as before.
+        
         Args:
-            agent_id: The agent_id parameter
+            agent_id: The agent's permanent id (`agent_id` on the agent). A version id (`id`) is still accepted here and behaves exactly as before; that use is deprecated, and responses to it carry the `Deprecation` and `Link` headers (RFC 9745). See the migration guide: https://docs.meibel.ai/api-ref-guides/migrate-agents-permanent-id
             published: If true, return only published versions. If omitted, return all versions.
             offset: Number of items to skip
             limit: Maximum number of items to return

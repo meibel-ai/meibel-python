@@ -8,7 +8,7 @@ from typing import Optional, List, Dict, Any, Union, Iterator, AsyncIterator
 from .._http import HttpClient, AsyncHttpClient
 from ..models import *
 from ..exceptions import raise_for_status
-from .._streaming import SSEIterator, AsyncSSEIterator
+from .._streaming import SSEIterator, AsyncSSEIterator, SSEEvent
 
 
 class DownloadsResource:
@@ -36,7 +36,7 @@ class DownloadsResource:
         response = self._http.request("POST", path, json=body.model_dump(by_alias=True, exclude_unset=True) if body else None)
         return DownloadJobResponse.model_validate(response)
 
-    def stream_progress(self, job_id: str, datasource_id: str) -> Iterator[Union["ConnectedEvent", Dict[str, Any]]]:
+    def stream_progress(self, job_id: str, datasource_id: str) -> SSEIterator[SSEEvent]:
         """
         Stream Download Progress
         
@@ -120,7 +120,7 @@ class AsyncDownloadsResource:
         response = await self._http.request("POST", path, json=body.model_dump(by_alias=True, exclude_unset=True) if body else None)
         return DownloadJobResponse.model_validate(response)
 
-    async def stream_progress(self, job_id: str, datasource_id: str) -> AsyncIterator[Union["ConnectedEvent", Dict[str, Any]]]:
+    async def stream_progress(self, job_id: str, datasource_id: str) -> AsyncSSEIterator[SSEEvent]:
         """
         Stream Download Progress
         

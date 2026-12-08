@@ -9,7 +9,7 @@ from .._http import HttpClient, AsyncHttpClient
 from ..models import *
 from ..exceptions import raise_for_status
 from .._pagination import PaginatedIterator, AsyncPaginatedIterator
-from .._streaming import SSEIterator, AsyncSSEIterator
+from .._streaming import SSEIterator, AsyncSSEIterator, SSEEvent
 from typing import BinaryIO
 
 
@@ -74,13 +74,14 @@ class FileUploadsResource:
         response = self._http.upload("POST", path, file=files, file_name=files_name, field_name="files")
         return UploadContentResponse.model_validate(response)
 
-    def upload_and_list_content(self, datasource_id: str, files: BinaryIO, files_name: str, trigger_ingest: Optional[bool] = None) -> "FileUploadSyncResponse":
+    def upload_and_list_content(self, datasource_id: str, files: BinaryIO, files_name: str, trigger_ingest: Optional[bool] = None, parse_priority: Optional[Union["ParsePriority", None]] = None) -> "FileUploadSyncResponse":
         """
         Upload Content (sync)
         
         Args:
             datasource_id: The datasource_id parameter
             trigger_ingest: Start ingestion after upload completes. Returns ingest_url to poll for status.
+            parse_priority: With trigger_ingest: parse priority for this ingest only, overriding the datasource's own
             body: Request body
         
         Returns:
@@ -94,10 +95,54 @@ class FileUploadsResource:
         params: Dict[str, Any] = {}
         if trigger_ingest is not None:
             params["trigger_ingest"] = trigger_ingest
+        if parse_priority is not None:
+            params["parse_priority"] = parse_priority
         response = self._http.upload("POST", path, file=files, file_name=files_name, field_name="files", params=params)
         return FileUploadSyncResponse.model_validate(response)
 
-    def stream_upload_progress(self, upload_id: str) -> Iterator[Union["ConnectedEvent", Dict[str, Any]]]:
+    def list_uploads(self, datasource_id: str, limit: Optional[int] = None) -> "UploadHistoryResponse":
+        """
+        List Uploads
+        
+        Args:
+            datasource_id: The datasource_id parameter
+            limit: Maximum uploads to return, newest first
+        
+        Returns:
+            Successful Response
+        
+        Raises:
+            ApiError: If the request fails
+        """
+        path = "/datasources/{datasource_id}/uploads"
+        path = path.replace("{datasource_id}", str(datasource_id))
+        params: Dict[str, Any] = {}
+        if limit is not None:
+            params["limit"] = limit
+        response = self._http.request("GET", path, params=params)
+        return UploadHistoryResponse.model_validate(response)
+
+    def get_upload(self, upload_id: str, datasource_id: str) -> "UploadStatusResponse":
+        """
+        Get Upload
+        
+        Args:
+            upload_id: The upload_id parameter
+            datasource_id: The datasource_id parameter
+        
+        Returns:
+            Successful Response
+        
+        Raises:
+            ApiError: If the request fails
+        """
+        path = "/datasources/{datasource_id}/uploads/{upload_id}"
+        path = path.replace("{upload_id}", str(upload_id))
+        path = path.replace("{datasource_id}", str(datasource_id))
+        response = self._http.request("GET", path)
+        return UploadStatusResponse.model_validate(response)
+
+    def stream_upload_progress(self, upload_id: str) -> SSEIterator[SSEEvent]:
         """
         Stream Upload Progress
         
@@ -176,13 +221,14 @@ class AsyncFileUploadsResource:
         response = await self._http.upload("POST", path, file=files, file_name=files_name, field_name="files")
         return UploadContentResponse.model_validate(response)
 
-    async def upload_and_list_content(self, datasource_id: str, files: BinaryIO, files_name: str, trigger_ingest: Optional[bool] = None) -> "FileUploadSyncResponse":
+    async def upload_and_list_content(self, datasource_id: str, files: BinaryIO, files_name: str, trigger_ingest: Optional[bool] = None, parse_priority: Optional[Union["ParsePriority", None]] = None) -> "FileUploadSyncResponse":
         """
         Upload Content (sync)
         
         Args:
             datasource_id: The datasource_id parameter
             trigger_ingest: Start ingestion after upload completes. Returns ingest_url to poll for status.
+            parse_priority: With trigger_ingest: parse priority for this ingest only, overriding the datasource's own
             body: Request body
         
         Returns:
@@ -196,10 +242,54 @@ class AsyncFileUploadsResource:
         params: Dict[str, Any] = {}
         if trigger_ingest is not None:
             params["trigger_ingest"] = trigger_ingest
+        if parse_priority is not None:
+            params["parse_priority"] = parse_priority
         response = await self._http.upload("POST", path, file=files, file_name=files_name, field_name="files", params=params)
         return FileUploadSyncResponse.model_validate(response)
 
-    async def stream_upload_progress(self, upload_id: str) -> AsyncIterator[Union["ConnectedEvent", Dict[str, Any]]]:
+    async def list_uploads(self, datasource_id: str, limit: Optional[int] = None) -> "UploadHistoryResponse":
+        """
+        List Uploads
+        
+        Args:
+            datasource_id: The datasource_id parameter
+            limit: Maximum uploads to return, newest first
+        
+        Returns:
+            Successful Response
+        
+        Raises:
+            ApiError: If the request fails
+        """
+        path = "/datasources/{datasource_id}/uploads"
+        path = path.replace("{datasource_id}", str(datasource_id))
+        params: Dict[str, Any] = {}
+        if limit is not None:
+            params["limit"] = limit
+        response = await self._http.request("GET", path, params=params)
+        return UploadHistoryResponse.model_validate(response)
+
+    async def get_upload(self, upload_id: str, datasource_id: str) -> "UploadStatusResponse":
+        """
+        Get Upload
+        
+        Args:
+            upload_id: The upload_id parameter
+            datasource_id: The datasource_id parameter
+        
+        Returns:
+            Successful Response
+        
+        Raises:
+            ApiError: If the request fails
+        """
+        path = "/datasources/{datasource_id}/uploads/{upload_id}"
+        path = path.replace("{upload_id}", str(upload_id))
+        path = path.replace("{datasource_id}", str(datasource_id))
+        response = await self._http.request("GET", path)
+        return UploadStatusResponse.model_validate(response)
+
+    async def stream_upload_progress(self, upload_id: str) -> AsyncSSEIterator[SSEEvent]:
         """
         Stream Upload Progress
         
