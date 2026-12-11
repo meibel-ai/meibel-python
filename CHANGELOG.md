@@ -2,10 +2,7 @@
 
 ## 2.1.1
 
-Documentation-only: removes internal references from docstrings. No API or behaviour changes.
-
-- Docstrings and field descriptions no longer mention internal ticket numbers, internal service names or internal infrastructure.
-- `AgentExecutionDetailsResponse` gains the optional `source` field (where the session started: `new_session`, `builder_test`, `try`, `share` or `api`), which the API already returns. It is read-only and `None` when absent, so existing code is unaffected.
+Removes internal references (ticket numbers, internal service names) from docstrings. Also: `AgentExecutionDetailsResponse` gains an optional `source` field (where the session started: `new_session`, `builder_test`, `try`, `share` or `api`). The API already returns it.
 
 ## 2.1.0
 
