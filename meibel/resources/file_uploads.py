@@ -23,11 +23,13 @@ class FileUploadsResource:
         """
         List Content
         
+        Lists the files uploaded to this datasource, one folder level at a time: folders first, then files, each by name. Page through a large folder with `limit` and `continuation_token`. This lists only what was uploaded to Meibel. A datasource that syncs from an integration or bucket returns nothing here even though it has files; list those with `GET /datasources/{datasource_id}/data-elements`.
+        
         Args:
             datasource_id: The datasource_id parameter
-            prefix: Filter content by path prefix
-            continuation_token: Token for pagination
-            limit: Maximum items to return
+            prefix: Folder to list, such as `reports/2026`. Omit for the top level
+            continuation_token: The previous page's `continuation_token`, to get the next page
+            limit: Maximum entries (folders and files) per page
         
         Returns:
             Successful Response
@@ -59,6 +61,8 @@ class FileUploadsResource:
         """
         Upload Content (async)
         
+        Uploads files to a file-upload datasource and returns right away; follow `sse_url` for progress. Only file-upload datasources accept uploads. A datasource that syncs from an integration or crawls a website returns 409, and nothing is written.
+        
         Args:
             datasource_id: The datasource_id parameter
             body: Request body
@@ -77,6 +81,8 @@ class FileUploadsResource:
     def upload_and_list_content(self, datasource_id: str, files: BinaryIO, files_name: str, trigger_ingest: Optional[bool] = None, parse_priority: Optional[Union["ParsePriority", None]] = None) -> "FileUploadSyncResponse":
         """
         Upload Content (sync)
+        
+        Uploads files to a file-upload datasource and waits until they are stored. Only file-upload datasources accept uploads. A datasource that syncs from an integration or crawls a website returns 409, and nothing is written.
         
         Args:
             datasource_id: The datasource_id parameter
@@ -170,11 +176,13 @@ class AsyncFileUploadsResource:
         """
         List Content
         
+        Lists the files uploaded to this datasource, one folder level at a time: folders first, then files, each by name. Page through a large folder with `limit` and `continuation_token`. This lists only what was uploaded to Meibel. A datasource that syncs from an integration or bucket returns nothing here even though it has files; list those with `GET /datasources/{datasource_id}/data-elements`.
+        
         Args:
             datasource_id: The datasource_id parameter
-            prefix: Filter content by path prefix
-            continuation_token: Token for pagination
-            limit: Maximum items to return
+            prefix: Folder to list, such as `reports/2026`. Omit for the top level
+            continuation_token: The previous page's `continuation_token`, to get the next page
+            limit: Maximum entries (folders and files) per page
         
         Returns:
             Successful Response
@@ -206,6 +214,8 @@ class AsyncFileUploadsResource:
         """
         Upload Content (async)
         
+        Uploads files to a file-upload datasource and returns right away; follow `sse_url` for progress. Only file-upload datasources accept uploads. A datasource that syncs from an integration or crawls a website returns 409, and nothing is written.
+        
         Args:
             datasource_id: The datasource_id parameter
             body: Request body
@@ -224,6 +234,8 @@ class AsyncFileUploadsResource:
     async def upload_and_list_content(self, datasource_id: str, files: BinaryIO, files_name: str, trigger_ingest: Optional[bool] = None, parse_priority: Optional[Union["ParsePriority", None]] = None) -> "FileUploadSyncResponse":
         """
         Upload Content (sync)
+        
+        Uploads files to a file-upload datasource and waits until they are stored. Only file-upload datasources accept uploads. A datasource that syncs from an integration or crawls a website returns 409, and nothing is written.
         
         Args:
             datasource_id: The datasource_id parameter
