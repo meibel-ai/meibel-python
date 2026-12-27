@@ -60,7 +60,7 @@ class DatasourcesResource:
         response = self._http.request("GET", path, params=params)
         return DatasourceListResponse.model_validate(response)
 
-    def create(self, name: str, description: str = "", connector: Optional[Union["ConnectorConfig", None]] = None, metadata_config: Optional[Union[Dict[str, Any], Type[BaseModel]]] = None, parse_priority: Optional[Union["ParsePriority", None]] = None) -> "DatasourceResponse":
+    def create(self, name: str, description: str = "", connector: Optional[Union["ConnectorConfig", None]] = None, metadata_config: Optional[Union[Dict[str, Any], Type[BaseModel]]] = None, parse_priority: Optional[Union["ParsePriority", None]] = None, sync_schedule: Optional[Union[str, None]] = None) -> "DatasourceResponse":
         """
         Create Datasource
         
@@ -89,6 +89,8 @@ class DatasourcesResource:
             body["metadata_config"] = _sv(_metadata_config)
         if parse_priority is not None:
             body["parse_priority"] = _sv(parse_priority)
+        if sync_schedule is not None:
+            body["sync_schedule"] = _sv(sync_schedule)
         response = self._http.request("POST", path, json=body)
         return DatasourceResponse.model_validate(response)
 
@@ -186,7 +188,7 @@ class AsyncDatasourcesResource:
         response = await self._http.request("GET", path, params=params)
         return DatasourceListResponse.model_validate(response)
 
-    async def create(self, name: str, description: str = "", connector: Optional[Union["ConnectorConfig", None]] = None, metadata_config: Optional[Union[Dict[str, Any], Type[BaseModel]]] = None, parse_priority: Optional[Union["ParsePriority", None]] = None) -> "DatasourceResponse":
+    async def create(self, name: str, description: str = "", connector: Optional[Union["ConnectorConfig", None]] = None, metadata_config: Optional[Union[Dict[str, Any], Type[BaseModel]]] = None, parse_priority: Optional[Union["ParsePriority", None]] = None, sync_schedule: Optional[Union[str, None]] = None) -> "DatasourceResponse":
         """
         Create Datasource
         
@@ -215,6 +217,8 @@ class AsyncDatasourcesResource:
             body["metadata_config"] = _sv(_metadata_config)
         if parse_priority is not None:
             body["parse_priority"] = _sv(parse_priority)
+        if sync_schedule is not None:
+            body["sync_schedule"] = _sv(sync_schedule)
         response = await self._http.request("POST", path, json=body)
         return DatasourceResponse.model_validate(response)
 

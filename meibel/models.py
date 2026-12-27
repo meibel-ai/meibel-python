@@ -343,6 +343,7 @@ class BatchDefinitionResponse(BaseModel):
     fail_item_on_sub_item_error: Optional[Union[bool, None]] = Field(description="Unified mode only. Trigger: a sheet of a workbook fails (any 'process_failed' cause). When true (default, the behaviour before this setting existed): the item fails and the other sheets' outputs are removed. When false: the other sheets' outputs are kept and the item succeeds; the failed sheet is reported as a sheet-level error (code 'sub_item_failed', severity 'error', with the sheet name and its error message). If every sheet fails, the item fails either way. Every definition has a value (default true); other modes ignore it.", default=None)
     fail_on_source_missing_required_values: Optional[Union[bool, None]] = Field(description="Unified mode only, and only for structured inputs (CSV, TSV, JSON, JSONL, XLSX, XLS, Parquet: the files that go to the transform agent). Trigger: a source row that the extraction treats as a record has no value in the source for one of the artifact's required fields. When true (default, the behaviour before this setting existed): the sheet or file holding that row fails (a failed sheet is then handled by fail_item_on_sub_item_error). When false: such rows are left out of the output and listed for review (an audit file next to the output and a 'source_missing_required_values' warning). A required value that is present in the source but missing from the output is always an error, whatever this setting. On unstructured inputs (PDFs and other files that go to the extract agent) a missing required value is always a failure; this setting does not apply to them. Every definition has a value (default true); other modes ignore it.", default=None)
     skip_hidden_sub_items: Optional[Union[bool, None]] = Field(description="Unified mode only. Trigger: a workbook has hidden or very-hidden sheets. When true (default): those sheets are skipped (not transformed, no output file) and the item carries a 'hidden_sub_items_skipped' warning (category 'input', severity 'info') listing them. When false: hidden sheets are transformed like visible ones. Every definition has a value (default true); other modes ignore it.", default=None)
+    confidence_configs: Optional[Union[List[str], None]] = Field(description="Unified mode only. Confidence scoring modules run on this definition's items, by module name, like an agent's `confidence_configs`. A unified definition can run 'artifact_extraction_quality' (scores the records extracted from unstructured files) and 'field_extraction_quality' (scores the output of structured files); each module scores only the files it applies to. `[]` = no confidence scoring. The list of confidence scoring modules says which ones an environment has and, in `unified_batch_route`, which files each one scores in a unified batch. The modules this definition runs; null for other modes (their agent's own `confidence_configs` decides).", default=None)
     created_at: datetime
     created_by: str
     deleted_at: Optional[Union[datetime, None]] = Field(default=None)
@@ -411,6 +412,7 @@ class BatchExecutionResponse(BaseModel):
     agent_spec_json: Optional[Union[Dict[str, Any], None]] = Field(default=None)
     transform_agent_urn: Optional[Union[str, None]] = Field(description="Unified mode: catalog URN of the transform agent the definition pins; null for other modes.", default=None)
     transform_agent_spec_json: Optional[Union[Dict[str, Any], None]] = Field(description="max_iterations_per_user_message and/or message_wait_timeout_seconds", default=None)
+    confidence_configs: Optional[Union[List[str], None]] = Field(description="Unified mode: the confidence scoring modules this run's items were scored with (its definition version's `confidence_configs`). A module not listed was not run, so its missing scores are expected. Null for other modes, whose agent's own `confidence_configs` (in `agent_spec_json`) decides.", default=None)
     input_datasource_id: Optional[Union[str, None]] = Field(default=None)
     output_datasource_id: Optional[Union[str, None]] = Field(default=None)
     input_overrides: Optional[Union[Dict[str, Any], None]] = Field(description="max_iterations_per_user_message and/or message_wait_timeout_seconds", default=None)
@@ -578,7 +580,7 @@ class CitationRegion(BaseModel):
 
 
 class CloudStorageConnector(BaseModel):
-    """Connect to a cloud storage bucket."""
+    """Retired: a direct bucket connection. Use an integration instead."""
     provider: Literal["s3", "gcs"] = Field(description="Cloud storage provider")
     bucket: str = Field(description="Bucket name")
     prefix: Optional[Union[str, None]] = Field(description="Key prefix to scope the datasource", default=None)
@@ -589,6 +591,13 @@ class CloudStorageConnector(BaseModel):
 class CloudStorageConnectorSummary(BaseModel):
     """Public-facing summary of a cloud storage connector. Omits bucket/prefix/role/region."""
     provider: Literal["s3", "gcs"] = Field(description="Cloud storage provider")
+
+
+class ConfidenceScoringModule(BaseModel):
+    """A confidence scoring module available in this environment."""
+    name: str = Field(description="Module name, as used in an agent's or a unified batch definition's `confidence_configs`.")
+    description: Optional[Union[str, None]] = Field(description="What the module scores.", default=None)
+    unified_batch_route: Optional[Union[Literal["extract", "transform"], None]] = Field(description="Whether a unified batch definition can enable this module, and which files it then scores: 'extract' = unstructured files (documents), 'transform' = structured files (spreadsheets, CSV, JSON, Parquet). Null = the module is for agents only.", default=None)
 
 
 class ConfigResponse(BaseModel):
@@ -610,9 +619,10 @@ class ConnectorConfig(BaseModel):
 
 'integration' is the one type for every integration-backed source (databases, SaaS apps, web crawls and so on).
 Which connector it uses comes from the integration itself, so the set of sources is not fixed here.
-'cloud_storage' is the older direct bucket connection and takes no credentials."""
-    type: Literal["cloud_storage", "integration"] = Field(description="Connector type — 'integration' → set `integration` (the integration decides the source); 'cloud_storage' → set `cloud_storage`")
-    cloud_storage: Optional[Union["CloudStorageConnector", None]] = Field(description="Direct bucket connection without credentials — prefer an integration for private buckets", default=None)
+'file_upload' is a datasource whose files are uploaded to Meibel.
+'cloud_storage' is retired and returns 422: connect a bucket through an integration set up in the dashboard."""
+    type: Literal["cloud_storage", "integration", "file_upload"] = Field(description="Connector type — 'integration' → set `integration` (the integration decides the source); 'cloud_storage' → retired, returns 422 (use an integration); 'file_upload' → no other fields, files are uploaded to the datasource. On update, this switches the datasource to that type while it has no data elements")
+    cloud_storage: Optional[Union["CloudStorageConnector", None]] = Field(description="Retired. Sending it returns 422: connect a bucket through an integration instead", default=None)
     integration: Optional[Union["IntegrationConnector", None]] = Field(default=None)
 
 
@@ -709,6 +719,7 @@ class CreateBatchDefinitionRequest(BaseModel):
     fail_item_on_sub_item_error: Optional[Union[bool, None]] = Field(description="Unified mode only. Trigger: a sheet of a workbook fails (any 'process_failed' cause). When true (default, the behaviour before this setting existed): the item fails and the other sheets' outputs are removed. When false: the other sheets' outputs are kept and the item succeeds; the failed sheet is reported as a sheet-level error (code 'sub_item_failed', severity 'error', with the sheet name and its error message). If every sheet fails, the item fails either way. Omitted = true.", default=None)
     fail_on_source_missing_required_values: Optional[Union[bool, None]] = Field(description="Unified mode only, and only for structured inputs (CSV, TSV, JSON, JSONL, XLSX, XLS, Parquet: the files that go to the transform agent). Trigger: a source row that the extraction treats as a record has no value in the source for one of the artifact's required fields. When true (default, the behaviour before this setting existed): the sheet or file holding that row fails (a failed sheet is then handled by fail_item_on_sub_item_error). When false: such rows are left out of the output and listed for review (an audit file next to the output and a 'source_missing_required_values' warning). A required value that is present in the source but missing from the output is always an error, whatever this setting. On unstructured inputs (PDFs and other files that go to the extract agent) a missing required value is always a failure; this setting does not apply to them. Omitted = true.", default=None)
     skip_hidden_sub_items: Optional[Union[bool, None]] = Field(description="Unified mode only. Trigger: a workbook has hidden or very-hidden sheets. When true (default): those sheets are skipped (not transformed, no output file) and the item carries a 'hidden_sub_items_skipped' warning (category 'input', severity 'info') listing them. When false: hidden sheets are transformed like visible ones. Omitted = true.", default=None)
+    confidence_configs: Optional[Union[List[str], None]] = Field(description="Unified mode only. Confidence scoring modules run on this definition's items, by module name, like an agent's `confidence_configs`. A unified definition can run 'artifact_extraction_quality' (scores the records extracted from unstructured files) and 'field_extraction_quality' (scores the output of structured files); each module scores only the files it applies to. `[]` = no confidence scoring. The list of confidence scoring modules says which ones an environment has and, in `unified_batch_route`, which files each one scores in a unified batch. Omitted = no confidence scoring, as on agents.", default=None)
     recurrence_cron: Optional[Union[str, None]] = Field(description="Scheduled batch definitions were removed.", default=None, exclude=True)
 
     @model_validator(mode="after")
@@ -746,6 +757,7 @@ class CreateDatasourceRequest(BaseModel):
     connector: Optional[Union["ConnectorConfig", None]] = Field(description="Connection configuration — omit for file-upload datasources", default=None)
     metadata_config: Optional[Union["MetadataConfigRequest", None]] = Field(description="Optional metadata extraction config to apply after creation", default=None)
     parse_priority: Optional[Union["ParsePriority", None]] = Field(description="Parse priority for this datasource's ingests. Defaults to 'standard'", default=None)
+    sync_schedule: Optional[Union[str, None]] = Field(description="How often to re-sync: 'manual', 'hourly', 'daily', 'weekly', 'monthly', or a 5-field cron expression (minute hour day-of-month month day-of-week, e.g. '0 6 * * 1' for Mondays at 06:00). The daily, weekly and monthly keywords run at the time of this request; use cron to pick the time. Defaults to 'manual'", default=None)
 
 
 class CreateExecutionPolicyRequest(BaseModel):
@@ -818,6 +830,8 @@ class DatasourceResponse(BaseModel):
     connector: "ConnectorSummary" = Field(description="Connection configuration (summary — infra details like buckets, roles, and hosts are not echoed back)")
     created_at: str = Field(description="ISO 8601 creation timestamp")
     updated_at: str = Field(description="ISO 8601 last-update timestamp")
+    sync_schedule: Optional[str] = Field(description="The sync schedule: 'manual' or the cron expression it runs on. Send it back as `sync_schedule` to keep it", default=None)
+    sync_schedule_label: Optional[str] = Field(description="The schedule in plain words: Manual, Hourly, Daily, Weekly, Monthly or Custom", default=None)
     last_sync_at: Optional[Union[str, None]] = Field(description="ISO 8601 timestamp of the most recent ingest run", default=None)
     last_sync_status: Optional[Union[str, None]] = Field(description="Status of the most recent ingest run (e.g. 'completed', 'failed')", default=None)
     total_ingested_files: Optional[Union[int, None]] = Field(description="Total number of files ingested across all runs", default=None)
@@ -1251,6 +1265,22 @@ class McpServerConfig(BaseModel):
     tools: Optional[Union[Dict[str, "ToolConfig"], None]] = Field(description="Per-tool access controls, keyed by the tool's own name as the server reports it (unprefixed). Composed with 'global' via $and on a shared parameter.", default=None)
 
     model_config = {"populate_by_name": True}
+
+
+class MeOrganization(BaseModel):
+    id: str = Field(description="The organization's id.")
+    name: Optional[Union[str, None]] = Field(description="The organization's name. Null when it can't be read.", default=None)
+
+
+class MeProject(BaseModel):
+    id: str = Field(description="The project's id.")
+    name: Optional[Union[str, None]] = Field(description="The project's name. Null when it can't be read.", default=None)
+
+
+class MeResponse(BaseModel):
+    """Who the request is made as: the API key's organization and project."""
+    organization: "MeOrganization" = Field(description="The organization the API key belongs to.")
+    project: Optional[Union["MeProject", None]] = Field(description="The project the API key belongs to, which every request works in. Null for a key with no project.", default=None)
 
 
 class MeibelDocumentResult(BaseModel):
@@ -1761,6 +1791,7 @@ class UpdateBatchDefinitionRequest(BaseModel):
     fail_item_on_sub_item_error: Optional[Union[bool, None]] = Field(description="Unified mode only. Trigger: a sheet of a workbook fails (any 'process_failed' cause). When true (default, the behaviour before this setting existed): the item fails and the other sheets' outputs are removed. When false: the other sheets' outputs are kept and the item succeeds; the failed sheet is reported as a sheet-level error (code 'sub_item_failed', severity 'error', with the sheet name and its error message). If every sheet fails, the item fails either way. Omitted = keep the current value.", default=None)
     fail_on_source_missing_required_values: Optional[Union[bool, None]] = Field(description="Unified mode only, and only for structured inputs (CSV, TSV, JSON, JSONL, XLSX, XLS, Parquet: the files that go to the transform agent). Trigger: a source row that the extraction treats as a record has no value in the source for one of the artifact's required fields. When true (default, the behaviour before this setting existed): the sheet or file holding that row fails (a failed sheet is then handled by fail_item_on_sub_item_error). When false: such rows are left out of the output and listed for review (an audit file next to the output and a 'source_missing_required_values' warning). A required value that is present in the source but missing from the output is always an error, whatever this setting. On unstructured inputs (PDFs and other files that go to the extract agent) a missing required value is always a failure; this setting does not apply to them. Omitted = keep the current value.", default=None)
     skip_hidden_sub_items: Optional[Union[bool, None]] = Field(description="Unified mode only. Trigger: a workbook has hidden or very-hidden sheets. When true (default): those sheets are skipped (not transformed, no output file) and the item carries a 'hidden_sub_items_skipped' warning (category 'input', severity 'info') listing them. When false: hidden sheets are transformed like visible ones. Omitted = keep the current value.", default=None)
+    confidence_configs: Optional[Union[List[str], None]] = Field(description="Unified mode only. Confidence scoring modules run on this definition's items, by module name, like an agent's `confidence_configs`. A unified definition can run 'artifact_extraction_quality' (scores the records extracted from unstructured files) and 'field_extraction_quality' (scores the output of structured files); each module scores only the files it applies to. `[]` = no confidence scoring. The list of confidence scoring modules says which ones an environment has and, in `unified_batch_route`, which files each one scores in a unified batch. Omitted = keep the current list; a different list writes a new version of both agents.", default=None)
     recurrence_cron: Optional[Union[str, None]] = Field(description="Scheduled batch definitions were removed.", default=None, exclude=True)
 
     @model_validator(mode="after")
@@ -1780,8 +1811,8 @@ class UpdateBatchDefinitionResponse(BaseModel):
     id: str
     catalog_urn: str
     version: str
-    extract_agent_id: Optional[Union[str, None]] = Field(description="Unified mode: id of the extract agent version the new definition pins (a new version only when artifact_urn or guidance_prompt changed); null for other modes.", default=None)
-    transform_agent_id: Optional[Union[str, None]] = Field(description="Unified mode: id of the transform agent version the new definition pins (a new version only when artifact_urn or guidance_prompt changed); null for other modes.", default=None)
+    extract_agent_id: Optional[Union[str, None]] = Field(description="Unified mode: id of the extract agent version the new definition pins (a new version only when artifact_urn, guidance_prompt or confidence_configs changed); null for other modes.", default=None)
+    transform_agent_id: Optional[Union[str, None]] = Field(description="Unified mode: id of the transform agent version the new definition pins (a new version only when artifact_urn, guidance_prompt or confidence_configs changed); null for other modes.", default=None)
     warnings: Optional[Union[List[str], None]] = Field(description="Non-blocking warnings about the new definition. Any mode: concurrency is above the organization's batch concurrency limit (the batch will run at most that many items at once). Unified mode also: the output datasource is the input datasource, or the target artifact is already a list.", default=None)
 
 
@@ -2182,10 +2213,11 @@ class UpdateDatasourceRequest(BaseModel):
     """Body for updating a datasource. Omit a field to leave it unchanged."""
     name: Optional[Union[str, None]] = Field(description="Updated datasource name", default=None)
     description: Optional[Union[str, None]] = Field(description="Updated description", default=None)
-    connector: Optional[Union["ConnectorConfig", None]] = Field(description="Updated connection configuration", default=None)
+    connector: Optional[Union["ConnectorConfig", None]] = Field(description="New connection configuration. Only allowed until the datasource has data elements — after that the request fails with 409. Omit to leave the connection unchanged", default=None)
     metadata_config: Optional[Union["MetadataConfigRequest", None]] = Field(description="Metadata extraction config — if changed, re-extraction triggers automatically", default=None)
     tables: Optional[Union[List["TableDescriptionUpdate"], None]] = Field(description="Table and column descriptions to update (structured datasources only)", default=None)
     parse_priority: Optional[Union["ParsePriority", None]] = Field(description="Parse priority for this datasource's ingests — 'low' or 'standard'", default=None)
+    sync_schedule: Optional[Union[str, None]] = Field(description="How often to re-sync: 'manual', 'hourly', 'daily', 'weekly', 'monthly', or a 5-field cron expression (minute hour day-of-month month day-of-week, e.g. '0 6 * * 1' for Mondays at 06:00). The daily, weekly and monthly keywords run at the time of this request; use cron to pick the time. Omit to leave the schedule unchanged", default=None)
 
 
 class WebDomain(BaseModel):
@@ -2311,6 +2343,7 @@ Citation.model_rebuild()
 CitationRegion.model_rebuild()
 CloudStorageConnector.model_rebuild()
 CloudStorageConnectorSummary.model_rebuild()
+ConfidenceScoringModule.model_rebuild()
 ConfigResponse.model_rebuild()
 ConnectorConfig.model_rebuild()
 ConnectorSummary.model_rebuild()
@@ -2378,6 +2411,9 @@ LegacyBatchInputFilters.model_rebuild()
 LegacyBatchOutputConfig.model_rebuild()
 LegacyBatchSpecJson.model_rebuild()
 McpServerConfig.model_rebuild()
+MeOrganization.model_rebuild()
+MeProject.model_rebuild()
+MeResponse.model_rebuild()
 MeibelDocumentResult.model_rebuild()
 MessageEntry.model_rebuild()
 MetadataConfigRequest.model_rebuild()

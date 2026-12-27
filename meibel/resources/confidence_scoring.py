@@ -16,6 +16,22 @@ class ConfidenceScoringResource:
     def __init__(self, http: HttpClient):
         self._http = http
 
+    def list_modules(self) -> List["ConfidenceScoringModule"]:
+        """
+        List confidence scoring modules
+        
+        List the confidence scoring modules available in this environment. Enable them by name in an agent's `confidence_configs`, or, for modules with a `unified_batch_route`, in a unified batch definition's `confidence_configs`.
+        
+        Returns:
+            Successful Response
+        
+        Raises:
+            ApiError: If the request fails
+        """
+        path = "/confidence-scoring/modules"
+        response = self._http.request("GET", path)
+        return [ConfidenceScoringModule.model_validate(item) for item in response]
+
     def get_scoring_job(self, job_id: str) -> "ScoringJobResponse":
         """
         Get a scoring job
@@ -130,6 +146,22 @@ class AsyncConfidenceScoringResource:
 
     def __init__(self, http: AsyncHttpClient):
         self._http = http
+
+    async def list_modules(self) -> List["ConfidenceScoringModule"]:
+        """
+        List confidence scoring modules
+        
+        List the confidence scoring modules available in this environment. Enable them by name in an agent's `confidence_configs`, or, for modules with a `unified_batch_route`, in a unified batch definition's `confidence_configs`.
+        
+        Returns:
+            Successful Response
+        
+        Raises:
+            ApiError: If the request fails
+        """
+        path = "/confidence-scoring/modules"
+        response = await self._http.request("GET", path)
+        return [ConfidenceScoringModule.model_validate(item) for item in response]
 
     async def get_scoring_job(self, job_id: str) -> "ScoringJobResponse":
         """
